@@ -73,6 +73,24 @@ namespace
         }
         return false;
     }
+
+    // Computes horizontal draw origin from an anchor X and measured text width
+    [[nodiscard]] constexpr float ComputeAlignedX(
+        float anchorX,
+        float textWidth,
+        TitleMenuComponent::TextAlign align) noexcept
+    {
+        switch (align)
+        {
+        case TitleMenuComponent::TextAlign::center:
+            return anchorX - (textWidth * 0.5f);
+        case TitleMenuComponent::TextAlign::right:
+            return anchorX - textWidth;
+        case TitleMenuComponent::TextAlign::left:
+        default:
+            return anchorX;
+        }
+    }
 }
 
 TitleMenuComponent::TitleMenuComponent()
@@ -105,8 +123,7 @@ void TitleMenuComponent::EnsureResourcesInitialized() noexcept
 void TitleMenuComponent::ReloadFont() noexcept
 {
     auto newFont{ std::make_unique<FontTTF>() };
-    const float clampedSize{ (std::max)(8.0f, m_config.fontSize) };
-    if (newFont->Initialize(m_config.fontPath, clampedSize))
+    if (newFont->Initialize(m_config.fontPath, kSdfBaseFontSize))
     {
         m_font = std::move(newFont);
     }
@@ -384,6 +401,8 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
     auto* const rs{ Graphics::Instance().GetRenderState() };
     dc->OMSetDepthStencilState(rs->GetDepthStencilState(DepthState::NoTestNoWrite), 0);
 
+    const float baseFontSize{ (std::max)(1.0f, m_font->GetBaseFontSize()) };
+
     switch (activePhase)
     {
     case Phase::press_start:
@@ -395,15 +414,12 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
         };
         if (visibleText.empty()) return;
 
-        const float textScale{ m_config.pressStartScale * uniformScale };
+        const float clampedPx{ (std::max)(8.0f, m_config.pressStartFontSize) };
+        const float textScale{ (clampedPx / baseFontSize) * uniformScale };
         const DirectX::XMFLOAT2 fullBounds{ m_font->MeasureText(m_config.pressStartText, textScale) };
 
-        float drawX{ m_config.pressStartPos.x * scaleX };
+        const float drawX{ ComputeAlignedX(m_config.pressStartPos.x * scaleX, fullBounds.x, m_config.pressStartAlign) };
         const float drawY{ m_config.pressStartPos.y * scaleY };
-        if (m_config.centerText)
-        {
-            drawX -= fullBounds.x * 0.5f;
-        }
 
         float alpha{ m_config.pressStartColor.w };
         if (!isEditPreview && m_pressStartTrack.IsComplete())
@@ -424,8 +440,8 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
     case Phase::main_menu:
     case Phase::transitioning:
     {
-        const float textScale{ m_config.menuScale * uniformScale };
         float selectedLeftEdgeX{ m_config.menuAnchorPos.x * scaleX };
+        float selectedItemScale{ uniformScale };
 
         for (std::size_t i{ 0 }; i < kMenuCount; ++i)
         {
@@ -436,18 +452,17 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
                     : Utf8PrefixView(fullLabel, m_menuTracks[i].revealedChars)
             };
 
+            const float itemPx{ (std::max)(8.0f, m_config.menuItemFontSizes[i]) };
+            const float textScale{ (itemPx / baseFontSize) * uniformScale };
             const DirectX::XMFLOAT2 bounds{ m_font->MeasureText(fullLabel, textScale) };
-            float drawX{ m_config.menuAnchorPos.x * scaleX };
-            const float drawY{ (m_config.menuAnchorPos.y + static_cast<float>(i) * m_config.menuItemSpacing) * scaleY };
 
-            if (m_config.centerText)
-            {
-                drawX -= bounds.x * 0.5f;
-            }
+            const float drawX{ ComputeAlignedX(m_config.menuAnchorPos.x * scaleX, bounds.x, m_config.menuAlign) };
+            const float drawY{ (m_config.menuAnchorPos.y + static_cast<float>(i) * m_config.menuItemSpacing) * scaleY };
 
             if (i == static_cast<std::size_t>(m_selectedItem))
             {
                 selectedLeftEdgeX = drawX;
+                selectedItemScale = textScale;
             }
 
             if (visibleLabel.empty()) continue;
@@ -474,7 +489,7 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
             const float halfH{ m_config.cursorSize * 0.5f * uniformScale };
             const float width{ m_config.cursorSize * uniformScale };
             const float tipX{ selectedLeftEdgeX - (m_config.cursorOffsetX * scaleX) };
-            const float centerY{ (cursorYBase * scaleY) - (m_config.fontSize * 0.30f * textScale) };
+            const float centerY{ (cursorYBase * scaleY) - (baseFontSize * 0.30f * selectedItemScale) };
 
             dc->OMSetBlendState(rs->GetBlendState(BlendState::Transparency), nullptr, 0xFFFFFFFF);
             m_primitive->Triangle(
@@ -513,11 +528,12 @@ void TitleMenuComponent::DrawInspector()
         ResetSequence(true);
     }
 
+    static constexpr const char* kAlignNames[]{ "Left", "Center", "Right" };
+
     ImGui::Separator();
-    ImGui::TextDisabled("FONT");
+    ImGui::TextDisabled("FONT (SDF)");
     const bool pathChanged{ InputStdString("Font Path (.ttf)", m_config.fontPath) };
-    const bool sizeChanged{ ImGui::DragFloat("Font Size", &m_config.fontSize, 0.5f, 12.0f, 128.0f, "%.1f") };
-    if (pathChanged || sizeChanged || ImGui::Button("Reload Font"))
+    if (pathChanged || ImGui::Button("Reload Font"))
     {
         ReloadFont();
     }
@@ -536,8 +552,14 @@ void TitleMenuComponent::DrawInspector()
         m_pressStartTrack.Reset(CountUtf8Codepoints(m_config.pressStartText));
     }
     ImGui::DragFloat2("Prompt Pos (1920x1080)", &m_config.pressStartPos.x, 1.0f);
-    ImGui::DragFloat("Prompt Scale", &m_config.pressStartScale, 0.02f, 0.2f, 4.0f);
-    ImGui::Checkbox("Center Align Text", &m_config.centerText);
+    ImGui::DragFloat("Prompt Size (px)", &m_config.pressStartFontSize, 0.5f, 8.0f, 256.0f, "%.1f px");
+    {
+        int alignIdx{ static_cast<int>(m_config.pressStartAlign) };
+        if (ImGui::Combo("Prompt Align", &alignIdx, kAlignNames, IM_ARRAYSIZE(kAlignNames)))
+        {
+            m_config.pressStartAlign = static_cast<TextAlign>(alignIdx);
+        }
+    }
     ImGui::DragFloat("Type Speed (chars/s)", &m_config.typeCharsPerSec, 0.5f, 0.0f, 120.0f);
     ImGui::DragFloat("Type Start Delay (s)", &m_config.typeStartDelay, 0.05f, 0.0f, 5.0f);
     ImGui::DragFloat("Pulse Speed", &m_config.pulseSpeed, 0.1f, 0.0f, 15.0f);
@@ -547,11 +569,20 @@ void TitleMenuComponent::DrawInspector()
     ImGui::Separator();
     ImGui::TextDisabled("MAIN MENU");
     InputStdString("Label: Start Game", m_config.menuLabels[0]);
+    ImGui::DragFloat("Size: Start Game (px)", &m_config.menuItemFontSizes[0], 0.5f, 8.0f, 256.0f, "%.1f px");
     InputStdString("Label: Options", m_config.menuLabels[1]);
+    ImGui::DragFloat("Size: Options (px)", &m_config.menuItemFontSizes[1], 0.5f, 8.0f, 256.0f, "%.1f px");
     InputStdString("Label: Exit", m_config.menuLabels[2]);
+    ImGui::DragFloat("Size: Exit (px)", &m_config.menuItemFontSizes[2], 0.5f, 8.0f, 256.0f, "%.1f px");
     ImGui::DragFloat2("Menu Anchor (1920x1080)", &m_config.menuAnchorPos.x, 1.0f);
+    {
+        int alignIdx{ static_cast<int>(m_config.menuAlign) };
+        if (ImGui::Combo("Menu Align", &alignIdx, kAlignNames, IM_ARRAYSIZE(kAlignNames)))
+        {
+            m_config.menuAlign = static_cast<TextAlign>(alignIdx);
+        }
+    }
     ImGui::DragFloat("Item Spacing", &m_config.menuItemSpacing, 1.0f, 16.0f, 200.0f);
-    ImGui::DragFloat("Menu Scale", &m_config.menuScale, 0.02f, 0.2f, 4.0f);
     ImGui::DragFloat("Item Type Stagger (s)", &m_config.menuStaggerDelay, 0.02f, 0.0f, 2.0f);
     ImGui::ColorEdit4("Normal Color", &m_config.normalColor.x);
     ImGui::ColorEdit4("Selected Color", &m_config.selectedColor.x);
@@ -576,7 +607,6 @@ void TitleMenuComponent::DrawInspector()
 void TitleMenuComponent::Serialize(nlohmann::json& outJson) const
 {
     outJson["FontPath"] = m_config.fontPath;
-    outJson["FontSize"] = m_config.fontSize;
 
     outJson["FadeInOnPlay"] = m_config.fadeInOnPlay;
     outJson["FadeInDuration"] = m_config.fadeInDuration;
@@ -585,8 +615,8 @@ void TitleMenuComponent::Serialize(nlohmann::json& outJson) const
 
     outJson["PressStartText"] = m_config.pressStartText;
     outJson["PressStartPos"] = { m_config.pressStartPos.x, m_config.pressStartPos.y };
-    outJson["PressStartScale"] = m_config.pressStartScale;
-    outJson["CenterText"] = m_config.centerText;
+    outJson["PressStartFontSize"] = m_config.pressStartFontSize;
+    outJson["PressStartAlign"] = static_cast<int>(m_config.pressStartAlign);
     outJson["TypeCharsPerSec"] = m_config.typeCharsPerSec;
     outJson["TypeStartDelay"] = m_config.typeStartDelay;
     outJson["PulseSpeed"] = m_config.pulseSpeed;
@@ -597,9 +627,10 @@ void TitleMenuComponent::Serialize(nlohmann::json& outJson) const
     };
 
     outJson["MenuLabels"] = { m_config.menuLabels[0], m_config.menuLabels[1], m_config.menuLabels[2] };
+    outJson["MenuItemFontSizes"] = { m_config.menuItemFontSizes[0], m_config.menuItemFontSizes[1], m_config.menuItemFontSizes[2] };
     outJson["MenuAnchorPos"] = { m_config.menuAnchorPos.x, m_config.menuAnchorPos.y };
+    outJson["MenuAlign"] = static_cast<int>(m_config.menuAlign);
     outJson["MenuItemSpacing"] = m_config.menuItemSpacing;
-    outJson["MenuScale"] = m_config.menuScale;
     outJson["MenuStaggerDelay"] = m_config.menuStaggerDelay;
     outJson["NormalColor"] = { m_config.normalColor.x, m_config.normalColor.y, m_config.normalColor.z, m_config.normalColor.w };
     outJson["SelectedColor"] = { m_config.selectedColor.x, m_config.selectedColor.y, m_config.selectedColor.z, m_config.selectedColor.w };
@@ -640,8 +671,17 @@ void TitleMenuComponent::Deserialize(const nlohmann::json& inJson)
             }
         };
 
+    auto readAlign = [&](const char* key, TextAlign fallback) -> TextAlign
+        {
+            const int raw{ std::clamp(inJson.value(key, static_cast<int>(fallback)), 0, 2) };
+            return static_cast<TextAlign>(raw);
+        };
+
     m_config.fontPath = inJson.value("FontPath", m_config.fontPath);
-    m_config.fontSize = inJson.value("FontSize", m_config.fontSize);
+
+    // Backwards compatibility 
+    const float legacyFontSize{ inJson.value("FontSize", 42.0f) };
+    const TextAlign legacyAlign{ inJson.value("CenterText", true) ? TextAlign::center : TextAlign::left };
 
     m_config.fadeInOnPlay = inJson.value("FadeInOnPlay", m_config.fadeInOnPlay);
     m_config.fadeInDuration = inJson.value("FadeInDuration", m_config.fadeInDuration);
@@ -650,8 +690,15 @@ void TitleMenuComponent::Deserialize(const nlohmann::json& inJson)
 
     m_config.pressStartText = inJson.value("PressStartText", m_config.pressStartText);
     readFloat2("PressStartPos", m_config.pressStartPos);
-    m_config.pressStartScale = inJson.value("PressStartScale", m_config.pressStartScale);
-    m_config.centerText = inJson.value("CenterText", m_config.centerText);
+    if (inJson.contains("PressStartFontSize"))
+    {
+        m_config.pressStartFontSize = inJson.value("PressStartFontSize", m_config.pressStartFontSize);
+    }
+    else
+    {
+        m_config.pressStartFontSize = legacyFontSize * inJson.value("PressStartScale", 1.0f);
+    }
+    m_config.pressStartAlign = readAlign("PressStartAlign", legacyAlign);
     m_config.typeCharsPerSec = inJson.value("TypeCharsPerSec", m_config.typeCharsPerSec);
     m_config.typeStartDelay = inJson.value("TypeStartDelay", m_config.typeStartDelay);
     m_config.pulseSpeed = inJson.value("PulseSpeed", m_config.pulseSpeed);
@@ -665,9 +712,21 @@ void TitleMenuComponent::Deserialize(const nlohmann::json& inJson)
             m_config.menuLabels[i] = inJson["MenuLabels"][i].get<std::string>();
         }
     }
+    if (inJson.contains("MenuItemFontSizes") && inJson["MenuItemFontSizes"].is_array() && inJson["MenuItemFontSizes"].size() == kMenuCount)
+    {
+        for (std::size_t i{ 0 }; i < kMenuCount; ++i)
+        {
+            m_config.menuItemFontSizes[i] = inJson["MenuItemFontSizes"][i].get<float>();
+        }
+    }
+    else
+    {
+        const float legacyMenuPx{ legacyFontSize * inJson.value("MenuScale", 1.0f) };
+        m_config.menuItemFontSizes.fill(legacyMenuPx);
+    }
     readFloat2("MenuAnchorPos", m_config.menuAnchorPos);
+    m_config.menuAlign = readAlign("MenuAlign", legacyAlign);
     m_config.menuItemSpacing = inJson.value("MenuItemSpacing", m_config.menuItemSpacing);
-    m_config.menuScale = inJson.value("MenuScale", m_config.menuScale);
     m_config.menuStaggerDelay = inJson.value("MenuStaggerDelay", m_config.menuStaggerDelay);
     readFloat4("NormalColor", m_config.normalColor);
     readFloat4("SelectedColor", m_config.selectedColor);

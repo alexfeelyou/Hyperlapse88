@@ -76,6 +76,7 @@ UserSettings/
 *.dll
 *.exe
 External/PhysX/
+Data/Cache/
 
 # PENGECUALIAN:
 # Jika kamu punya file .lib mentahan (Pre-built) yang WAJIB ada di folder External,

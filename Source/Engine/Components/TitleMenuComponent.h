@@ -31,12 +31,18 @@ public:
         count
     };
 
+    enum class TextAlign : std::uint8_t
+    {
+        left = 0,
+        center,
+        right
+    };
+
     // Flat POD configuration serialized directly into Scene Title
     struct Config
     {
-        // Font
+        // Font (SDF atlas bakes once at kSdfBaseFontSize; per-section px sizes scale on GPU)
         std::string fontPath{ "Data/Font/AerosoldierBasic-Regular.ttf" };
-        float       fontSize{ 42.0f };
 
         // Screen Fade
         bool              fadeInOnPlay{ true };
@@ -47,23 +53,28 @@ public:
         // Press Start Typewriter
         std::string       pressStartText{ "PRESS START" };
         DirectX::XMFLOAT2 pressStartPos{ 960.0f, 840.0f };
-        float             pressStartScale{ 1.0f };
-        bool              centerText{ true };
+        float             pressStartFontSize{ 48.0f };
+        TextAlign         pressStartAlign{ TextAlign::center };
         float             typeCharsPerSec{ 18.0f };
         float             typeStartDelay{ 0.4f };
         float             pulseSpeed{ 3.0f };
         float             pulseMinAlpha{ 0.35f };
         DirectX::XMFLOAT4 pressStartColor{ 1.0f, 1.0f, 1.0f, 1.0f };
 
-        // Main Menu (Start Game / Options / Exit)
+        // Main Menu (Start Game / Options / Exit) — independent px font size per item
         std::array<std::string, static_cast<std::size_t>(MenuItem::count)> menuLabels{
             "START GAME",
             "OPTIONS",
             "EXIT"
         };
+        std::array<float, static_cast<std::size_t>(MenuItem::count)> menuItemFontSizes{
+            42.0f,
+            42.0f,
+            42.0f
+        };
         DirectX::XMFLOAT2 menuAnchorPos{ 960.0f, 760.0f };
+        TextAlign         menuAlign{ TextAlign::center };
         float             menuItemSpacing{ 56.0f };
-        float             menuScale{ 1.0f };
         float             menuStaggerDelay{ 0.12f };
         DirectX::XMFLOAT4 normalColor{ 0.72f, 0.72f, 0.72f, 1.0f };
         DirectX::XMFLOAT4 selectedColor{ 1.0f, 1.0f, 1.0f, 1.0f };
@@ -102,6 +113,7 @@ public:
 private:
     static constexpr std::size_t kMenuCount{ static_cast<std::size_t>(MenuItem::count) };
     static constexpr float kThumbstickThreshold{ 0.5f };
+    static constexpr float kSdfBaseFontSize{ 48.0f };
 
     struct TypewriterTrack
     {
