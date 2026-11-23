@@ -1,0 +1,757 @@
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <imgui.h>
+#include "System/AudioManager.h"
+#include "System/GamePad.h"
+#include "System/Graphics.h"
+#include "System/Input.h"
+#include "ComponentRegistry.h"
+#include "EditorManager.h"
+#include "Framework.h"
+#include "SceneGame.h"
+#include "ScreenFadeSystem.h"
+#include "TitleMenuComponent.h"
+#include "UIResizedWindow.h"
+
+REGISTER_COMPONENT(TitleMenuComponent)
+
+namespace
+{
+    [[nodiscard]] constexpr float Lerp(float a, float b, float t) noexcept
+    {
+        return a + (b - a) * t;
+    }
+
+    [[nodiscard]] std::size_t NextUtf8ByteOffset(std::string_view text, std::size_t offset) noexcept
+    {
+        if (offset >= text.size()) return text.size();
+
+        const unsigned char lead{ static_cast<unsigned char>(text[offset]) };
+        std::size_t step{ 1 };
+        if ((lead & 0x80) == 0x00)      step = 1;
+        else if ((lead & 0xE0) == 0xC0) step = 2;
+        else if ((lead & 0xF0) == 0xE0) step = 3;
+        else if ((lead & 0xF8) == 0xF0) step = 4;
+
+        return (std::min)(offset + step, text.size());
+    }
+
+    [[nodiscard]] std::size_t CountUtf8Codepoints(std::string_view text) noexcept
+    {
+        std::size_t count{ 0 };
+        for (std::size_t offset{ 0 }; offset < text.size(); offset = NextUtf8ByteOffset(text, offset))
+        {
+            ++count;
+        }
+        return count;
+    }
+
+    // UTF-8 prefix slice for FontTTF::Draw
+    [[nodiscard]] std::string_view Utf8PrefixView(std::string_view text, std::size_t codepointCount) noexcept
+    {
+        if (codepointCount == 0 || text.empty()) return {};
+
+        std::size_t offset{ 0 };
+        std::size_t count{ 0 };
+        while (offset < text.size() && count < codepointCount)
+        {
+            offset = NextUtf8ByteOffset(text, offset);
+            ++count;
+        }
+        return text.substr(0, offset);
+    }
+
+    bool InputStdString(const char* label, std::string& value)
+    {
+        char buffer[256]{};
+        strncpy_s(buffer, sizeof(buffer), value.c_str(), _TRUNCATE);
+        if (ImGui::InputText(label, buffer, sizeof(buffer)))
+        {
+            value = buffer;
+            return true;
+        }
+        return false;
+    }
+}
+
+TitleMenuComponent::TitleMenuComponent()
+{
+    ResetSequence(false);
+}
+
+void TitleMenuComponent::EnsureResourcesInitialized() noexcept
+{
+    if (m_isInitialized)
+    {
+        return;
+    }
+
+    auto* const device{ Graphics::Instance().GetDevice() };
+    if (!device)
+    {
+        return;
+    }
+
+    m_primitive = std::make_unique<Primitive>(device);
+
+    m_uiOption = std::make_unique<UIOption>();
+    m_uiOption->Initialize(m_primitive.get());
+
+    ReloadFont();
+    m_isInitialized = true;
+}
+
+void TitleMenuComponent::ReloadFont() noexcept
+{
+    auto newFont{ std::make_unique<FontTTF>() };
+    const float clampedSize{ (std::max)(8.0f, m_config.fontSize) };
+    if (newFont->Initialize(m_config.fontPath, clampedSize))
+    {
+        m_font = std::move(newFont);
+    }
+}
+
+void TitleMenuComponent::ResetSequence(bool triggerFadeIn) noexcept
+{
+    m_phase = Phase::press_start;
+    m_selectedItem = MenuItem::start_game;
+    m_pulseTimer = 0.0f;
+    m_cursorInitialized = false;
+    m_hasStartedBgm = false;
+    m_itemColorWeights = { 1.0f, 0.0f, 0.0f };
+
+    m_pressStartTrack.Reset(CountUtf8Codepoints(m_config.pressStartText));
+    for (std::size_t i{ 0 }; i < kMenuCount; ++i)
+    {
+        m_menuTracks[i].Reset(CountUtf8Codepoints(m_config.menuLabels[i]));
+    }
+
+    if (triggerFadeIn && m_config.fadeInOnPlay)
+    {
+        ScreenFadeSystem::Instance().StartFadeIn(m_config.fadeInDuration, m_config.fadeColor);
+    }
+}
+
+void TitleMenuComponent::EnterMainMenu() noexcept
+{
+    m_phase = Phase::main_menu;
+    m_selectedItem = MenuItem::start_game;
+    m_cursorInitialized = false;
+    m_itemColorWeights = { 1.0f, 0.0f, 0.0f };
+
+    for (std::size_t i{ 0 }; i < kMenuCount; ++i)
+    {
+        m_menuTracks[i].Reset(CountUtf8Codepoints(m_config.menuLabels[i]));
+    }
+}
+
+void TitleMenuComponent::Update(float dt)
+{
+    EnsureResourcesInitialized();
+
+    // Freeze runtime input and transitions while in Editor Edit/Pause mode
+    if (EditorManager::Instance().GetEditorMode() != EditorMode::Play)
+    {
+        return;
+    }
+
+    if (!m_hasStartedBgm && !m_config.bgmPath.empty())
+    {
+        AudioManager::Instance().PlayMusic(m_config.bgmPath, m_config.bgmVolume, true);
+        m_hasStartedBgm = true;
+    }
+
+    if (ScreenFadeSystem::Instance().IsBlockingInput())
+    {
+        return;
+    }
+
+    switch (m_phase)
+    {
+    case Phase::press_start:
+    {
+        m_pressStartTrack.elapsed += dt;
+        const float activeTime{ m_pressStartTrack.elapsed - m_config.typeStartDelay };
+
+        if (activeTime > 0.0f && !m_pressStartTrack.IsComplete())
+        {
+            const std::size_t prevChars{ m_pressStartTrack.revealedChars };
+            const std::size_t targetChars{
+                (m_config.typeCharsPerSec > 0.001f)
+                    ? static_cast<std::size_t>(activeTime * m_config.typeCharsPerSec)
+                    : m_pressStartTrack.totalChars
+            };
+            m_pressStartTrack.revealedChars = (std::min)(targetChars, m_pressStartTrack.totalChars);
+
+            if (m_pressStartTrack.revealedChars > prevChars && !m_config.typeSfxPath.empty())
+            {
+                AudioManager::Instance().PlaySFX(m_config.typeSfxPath, m_config.sfxVolume);
+            }
+        }
+
+        if (m_pressStartTrack.IsComplete())
+        {
+            m_pulseTimer += dt;
+        }
+
+        if (IsConfirmTriggered(true))
+        {
+            if (!m_pressStartTrack.IsComplete())
+            {
+                // Snap typewriter to 100% on first confirm press
+                m_pressStartTrack.revealedChars = m_pressStartTrack.totalChars;
+            }
+            else
+            {
+                if (!m_config.confirmSfxPath.empty())
+                {
+                    AudioManager::Instance().PlaySFX(m_config.confirmSfxPath, m_config.sfxVolume);
+                }
+                EnterMainMenu();
+            }
+        }
+        break;
+    }
+
+    case Phase::main_menu:
+    {
+        // Advance staggered typewriter reveal for Start Game / Options / Exit
+        for (std::size_t i{ 0 }; i < kMenuCount; ++i)
+        {
+            auto& track{ m_menuTracks[i] };
+            track.elapsed += dt;
+            if (track.IsComplete()) continue;
+
+            const float itemDelay{ static_cast<float>(i) * m_config.menuStaggerDelay };
+            const float activeTime{ track.elapsed - itemDelay };
+            if (activeTime <= 0.0f) continue;
+
+            const std::size_t targetChars{
+                (m_config.typeCharsPerSec > 0.001f)
+                    ? static_cast<std::size_t>(activeTime * m_config.typeCharsPerSec)
+                    : track.totalChars
+            };
+            track.revealedChars = (std::min)(targetChars, track.totalChars);
+        }
+
+        int currentIndex{ static_cast<int>(m_selectedItem) };
+        constexpr int itemCount{ static_cast<int>(kMenuCount) };
+
+        if (IsUpTriggered())
+        {
+            currentIndex = (currentIndex + itemCount - 1) % itemCount;
+            m_selectedItem = static_cast<MenuItem>(currentIndex);
+            if (!m_config.moveSfxPath.empty())
+            {
+                AudioManager::Instance().PlaySFX(m_config.moveSfxPath, m_config.sfxVolume);
+            }
+        }
+        else if (IsDownTriggered())
+        {
+            currentIndex = (currentIndex + 1) % itemCount;
+            m_selectedItem = static_cast<MenuItem>(currentIndex);
+            if (!m_config.moveSfxPath.empty())
+            {
+                AudioManager::Instance().PlaySFX(m_config.moveSfxPath, m_config.sfxVolume);
+            }
+        }
+        else if (IsConfirmTriggered(true))
+        {
+            ExecuteSelectedMenuItem();
+        }
+
+        AnimateMenuVisuals(dt);
+        break;
+    }
+
+    case Phase::options_open:
+    {
+        if (IsBackTriggered() || IsConfirmTriggered(false))
+        {
+            if (!m_config.confirmSfxPath.empty())
+            {
+                AudioManager::Instance().PlaySFX(m_config.confirmSfxPath, m_config.sfxVolume);
+            }
+            m_phase = Phase::main_menu;
+            return;
+        }
+
+        if (m_uiOption)
+        {
+            m_uiOption->Update(dt);
+        }
+        break;
+    }
+
+    case Phase::transitioning:
+        break;
+    }
+}
+
+void TitleMenuComponent::AnimateMenuVisuals(float dt) noexcept
+{
+    const float targetY{
+        m_config.menuAnchorPos.y + static_cast<float>(m_selectedItem) * m_config.menuItemSpacing
+    };
+
+    if (!m_cursorInitialized)
+    {
+        m_visualCursorY = targetY;
+        m_cursorInitialized = true;
+    }
+
+    const float cursorAlpha{ 1.0f - std::exp(-m_config.cursorSmoothSpeed * dt) };
+    m_visualCursorY = Lerp(m_visualCursorY, targetY, cursorAlpha);
+    if (std::abs(m_visualCursorY - targetY) < 0.05f)
+    {
+        m_visualCursorY = targetY;
+    }
+
+    const float colorAlpha{ 1.0f - std::exp(-m_config.colorSmoothSpeed * dt) };
+    const std::size_t selectedIdx{ static_cast<std::size_t>(m_selectedItem) };
+    for (std::size_t i{ 0 }; i < kMenuCount; ++i)
+    {
+        const float targetWeight{ (i == selectedIdx) ? 1.0f : 0.0f };
+        m_itemColorWeights[i] = Lerp(m_itemColorWeights[i], targetWeight, colorAlpha);
+        if (std::abs(m_itemColorWeights[i] - targetWeight) < 0.01f)
+        {
+            m_itemColorWeights[i] = targetWeight;
+        }
+    }
+}
+
+void TitleMenuComponent::ExecuteSelectedMenuItem() noexcept
+{
+    if (!m_config.confirmSfxPath.empty())
+    {
+        AudioManager::Instance().PlaySFX(m_config.confirmSfxPath, m_config.sfxVolume);
+    }
+
+    switch (m_selectedItem)
+    {
+    case MenuItem::start_game:
+        m_phase = Phase::transitioning;
+        AudioManager::Instance().FadeOutMusic(m_config.fadeOutDuration);
+        ScreenFadeSystem::Instance().TransitionToScene(
+            m_config.fadeOutDuration,
+            m_config.fadeInDuration,
+            m_config.fadeColor,
+            []() { return std::make_unique<SceneGame>(); }
+        );
+        break;
+
+    case MenuItem::options:
+        m_phase = Phase::options_open;
+        break;
+
+    case MenuItem::exit_game:
+        m_phase = Phase::transitioning;
+        AudioManager::Instance().FadeOutMusic(m_config.fadeOutDuration);
+        ScreenFadeSystem::Instance().FadeOutAndExecute(
+            m_config.fadeOutDuration,
+            m_config.fadeColor,
+            []()
+            {
+                if (auto* const fw{ Framework::Instance() })
+                {
+                    fw->Quit();
+                }
+            }
+        );
+        break;
+
+    default:
+        break;
+    }
+}
+
+void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float screenH)
+{
+    EnsureResourcesInitialized();
+    if (!dc || !m_font)
+    {
+        return;
+    }
+
+    const bool isEditPreview{ EditorManager::Instance().GetEditorMode() != EditorMode::Play };
+    const Phase activePhase{ isEditPreview ? m_editPreviewPhase : m_phase };
+
+    const float scaleX{ screenW / UI::s_baseWidth };
+    const float scaleY{ screenH / UI::s_baseHeight };
+    const float uniformScale{ (std::min)(scaleX, scaleY) };
+
+    auto* const rs{ Graphics::Instance().GetRenderState() };
+    dc->OMSetDepthStencilState(rs->GetDepthStencilState(DepthState::NoTestNoWrite), 0);
+
+    switch (activePhase)
+    {
+    case Phase::press_start:
+    {
+        const std::string_view visibleText{
+            isEditPreview
+                ? std::string_view{ m_config.pressStartText }
+                : Utf8PrefixView(m_config.pressStartText, m_pressStartTrack.revealedChars)
+        };
+        if (visibleText.empty()) return;
+
+        const float textScale{ m_config.pressStartScale * uniformScale };
+        const DirectX::XMFLOAT2 fullBounds{ m_font->MeasureText(m_config.pressStartText, textScale) };
+
+        float drawX{ m_config.pressStartPos.x * scaleX };
+        const float drawY{ m_config.pressStartPos.y * scaleY };
+        if (m_config.centerText)
+        {
+            drawX -= fullBounds.x * 0.5f;
+        }
+
+        float alpha{ m_config.pressStartColor.w };
+        if (!isEditPreview && m_pressStartTrack.IsComplete())
+        {
+            const float pulseWave{ 0.5f + 0.5f * std::sin(m_pulseTimer * m_config.pulseSpeed) };
+            alpha *= Lerp(m_config.pulseMinAlpha, 1.0f, pulseWave);
+        }
+
+        m_font->Draw(
+            visibleText,
+            drawX, drawY,
+            textScale,
+            { m_config.pressStartColor.x, m_config.pressStartColor.y, m_config.pressStartColor.z, alpha }
+        );
+        break;
+    }
+
+    case Phase::main_menu:
+    case Phase::transitioning:
+    {
+        const float textScale{ m_config.menuScale * uniformScale };
+        float selectedLeftEdgeX{ m_config.menuAnchorPos.x * scaleX };
+
+        for (std::size_t i{ 0 }; i < kMenuCount; ++i)
+        {
+            const std::string_view fullLabel{ m_config.menuLabels[i] };
+            const std::string_view visibleLabel{
+                isEditPreview
+                    ? fullLabel
+                    : Utf8PrefixView(fullLabel, m_menuTracks[i].revealedChars)
+            };
+
+            const DirectX::XMFLOAT2 bounds{ m_font->MeasureText(fullLabel, textScale) };
+            float drawX{ m_config.menuAnchorPos.x * scaleX };
+            const float drawY{ (m_config.menuAnchorPos.y + static_cast<float>(i) * m_config.menuItemSpacing) * scaleY };
+
+            if (m_config.centerText)
+            {
+                drawX -= bounds.x * 0.5f;
+            }
+
+            if (i == static_cast<std::size_t>(m_selectedItem))
+            {
+                selectedLeftEdgeX = drawX;
+            }
+
+            if (visibleLabel.empty()) continue;
+
+            const float w{ isEditPreview ? ((i == static_cast<std::size_t>(m_selectedItem)) ? 1.0f : 0.0f) : m_itemColorWeights[i] };
+            const DirectX::XMFLOAT4 color{
+                Lerp(m_config.normalColor.x, m_config.selectedColor.x, w),
+                Lerp(m_config.normalColor.y, m_config.selectedColor.y, w),
+                Lerp(m_config.normalColor.z, m_config.selectedColor.z, w),
+                Lerp(m_config.normalColor.w, m_config.selectedColor.w, w)
+            };
+
+            m_font->Draw(visibleLabel, drawX, drawY, textScale, color);
+        }
+
+        if (m_config.showCursor && m_primitive)
+        {
+            const float cursorYBase{
+                isEditPreview
+                    ? (m_config.menuAnchorPos.y + static_cast<float>(m_selectedItem) * m_config.menuItemSpacing)
+                    : m_visualCursorY
+            };
+
+            const float halfH{ m_config.cursorSize * 0.5f * uniformScale };
+            const float width{ m_config.cursorSize * uniformScale };
+            const float tipX{ selectedLeftEdgeX - (m_config.cursorOffsetX * scaleX) };
+            const float centerY{ (cursorYBase * scaleY) - (m_config.fontSize * 0.30f * textScale) };
+
+            dc->OMSetBlendState(rs->GetBlendState(BlendState::Transparency), nullptr, 0xFFFFFFFF);
+            m_primitive->Triangle(
+                tipX - width, centerY - halfH,
+                tipX, centerY,
+                tipX - width, centerY + halfH,
+                m_config.selectedColor.x, m_config.selectedColor.y, m_config.selectedColor.z, m_config.selectedColor.w
+            );
+            m_primitive->Render(dc);
+        }
+        break;
+    }
+
+    case Phase::options_open:
+        if (m_uiOption)
+        {
+            m_uiOption->Render(dc, screenW, screenH, 1.0f);
+        }
+        break;
+    }
+}
+
+void TitleMenuComponent::DrawInspector()
+{
+    ImGui::TextDisabled("EDITOR PREVIEW");
+    const char* const previewNames[]{ "Press Start", "Main Menu", "Options Panel" };
+    int previewIdx{ static_cast<int>(m_editPreviewPhase) };
+    if (previewIdx > 2) previewIdx = 1;
+    if (ImGui::Combo("Preview Phase", &previewIdx, previewNames, IM_ARRAYSIZE(previewNames)))
+    {
+        m_editPreviewPhase = static_cast<Phase>(previewIdx);
+    }
+
+    if (ImGui::Button("Replay Sequence"))
+    {
+        ResetSequence(true);
+    }
+
+    ImGui::Separator();
+    ImGui::TextDisabled("FONT");
+    const bool pathChanged{ InputStdString("Font Path (.ttf)", m_config.fontPath) };
+    const bool sizeChanged{ ImGui::DragFloat("Font Size", &m_config.fontSize, 0.5f, 12.0f, 128.0f, "%.1f") };
+    if (pathChanged || sizeChanged || ImGui::Button("Reload Font"))
+    {
+        ReloadFont();
+    }
+
+    ImGui::Separator();
+    ImGui::TextDisabled("SCREEN FADE");
+    ImGui::Checkbox("Fade In On Play", &m_config.fadeInOnPlay);
+    ImGui::DragFloat("Fade In Duration (s)", &m_config.fadeInDuration, 0.05f, 0.0f, 10.0f);
+    ImGui::DragFloat("Fade Out Duration (s)", &m_config.fadeOutDuration, 0.05f, 0.0f, 10.0f);
+    ImGui::ColorEdit4("Fade Color", &m_config.fadeColor.x);
+
+    ImGui::Separator();
+    ImGui::TextDisabled("PRESS START (TYPEWRITER)");
+    if (InputStdString("Prompt Text", m_config.pressStartText))
+    {
+        m_pressStartTrack.Reset(CountUtf8Codepoints(m_config.pressStartText));
+    }
+    ImGui::DragFloat2("Prompt Pos (1920x1080)", &m_config.pressStartPos.x, 1.0f);
+    ImGui::DragFloat("Prompt Scale", &m_config.pressStartScale, 0.02f, 0.2f, 4.0f);
+    ImGui::Checkbox("Center Align Text", &m_config.centerText);
+    ImGui::DragFloat("Type Speed (chars/s)", &m_config.typeCharsPerSec, 0.5f, 0.0f, 120.0f);
+    ImGui::DragFloat("Type Start Delay (s)", &m_config.typeStartDelay, 0.05f, 0.0f, 5.0f);
+    ImGui::DragFloat("Pulse Speed", &m_config.pulseSpeed, 0.1f, 0.0f, 15.0f);
+    ImGui::SliderFloat("Pulse Min Alpha", &m_config.pulseMinAlpha, 0.0f, 1.0f);
+    ImGui::ColorEdit4("Prompt Color", &m_config.pressStartColor.x);
+
+    ImGui::Separator();
+    ImGui::TextDisabled("MAIN MENU");
+    InputStdString("Label: Start Game", m_config.menuLabels[0]);
+    InputStdString("Label: Options", m_config.menuLabels[1]);
+    InputStdString("Label: Exit", m_config.menuLabels[2]);
+    ImGui::DragFloat2("Menu Anchor (1920x1080)", &m_config.menuAnchorPos.x, 1.0f);
+    ImGui::DragFloat("Item Spacing", &m_config.menuItemSpacing, 1.0f, 16.0f, 200.0f);
+    ImGui::DragFloat("Menu Scale", &m_config.menuScale, 0.02f, 0.2f, 4.0f);
+    ImGui::DragFloat("Item Type Stagger (s)", &m_config.menuStaggerDelay, 0.02f, 0.0f, 2.0f);
+    ImGui::ColorEdit4("Normal Color", &m_config.normalColor.x);
+    ImGui::ColorEdit4("Selected Color", &m_config.selectedColor.x);
+
+    ImGui::Separator();
+    ImGui::TextDisabled("CURSOR");
+    ImGui::Checkbox("Show Cursor", &m_config.showCursor);
+    ImGui::DragFloat("Cursor Offset X", &m_config.cursorOffsetX, 1.0f, 0.0f, 200.0f);
+    ImGui::DragFloat("Cursor Size", &m_config.cursorSize, 0.5f, 4.0f, 64.0f);
+    ImGui::DragFloat("Cursor Smooth Speed", &m_config.cursorSmoothSpeed, 0.5f, 1.0f, 40.0f);
+
+    ImGui::Separator();
+    ImGui::TextDisabled("AUDIO (OPTIONAL)");
+    InputStdString("BGM Path (.wav)", m_config.bgmPath);
+    ImGui::SliderFloat("BGM Volume", &m_config.bgmVolume, 0.0f, 1.0f);
+    InputStdString("Type SFX Path", m_config.typeSfxPath);
+    InputStdString("Move SFX Path", m_config.moveSfxPath);
+    InputStdString("Confirm SFX Path", m_config.confirmSfxPath);
+    ImGui::SliderFloat("SFX Volume", &m_config.sfxVolume, 0.0f, 1.0f);
+}
+
+void TitleMenuComponent::Serialize(nlohmann::json& outJson) const
+{
+    outJson["FontPath"] = m_config.fontPath;
+    outJson["FontSize"] = m_config.fontSize;
+
+    outJson["FadeInOnPlay"] = m_config.fadeInOnPlay;
+    outJson["FadeInDuration"] = m_config.fadeInDuration;
+    outJson["FadeOutDuration"] = m_config.fadeOutDuration;
+    outJson["FadeColor"] = { m_config.fadeColor.x, m_config.fadeColor.y, m_config.fadeColor.z, m_config.fadeColor.w };
+
+    outJson["PressStartText"] = m_config.pressStartText;
+    outJson["PressStartPos"] = { m_config.pressStartPos.x, m_config.pressStartPos.y };
+    outJson["PressStartScale"] = m_config.pressStartScale;
+    outJson["CenterText"] = m_config.centerText;
+    outJson["TypeCharsPerSec"] = m_config.typeCharsPerSec;
+    outJson["TypeStartDelay"] = m_config.typeStartDelay;
+    outJson["PulseSpeed"] = m_config.pulseSpeed;
+    outJson["PulseMinAlpha"] = m_config.pulseMinAlpha;
+    outJson["PressStartColor"] = {
+        m_config.pressStartColor.x, m_config.pressStartColor.y,
+        m_config.pressStartColor.z, m_config.pressStartColor.w
+    };
+
+    outJson["MenuLabels"] = { m_config.menuLabels[0], m_config.menuLabels[1], m_config.menuLabels[2] };
+    outJson["MenuAnchorPos"] = { m_config.menuAnchorPos.x, m_config.menuAnchorPos.y };
+    outJson["MenuItemSpacing"] = m_config.menuItemSpacing;
+    outJson["MenuScale"] = m_config.menuScale;
+    outJson["MenuStaggerDelay"] = m_config.menuStaggerDelay;
+    outJson["NormalColor"] = { m_config.normalColor.x, m_config.normalColor.y, m_config.normalColor.z, m_config.normalColor.w };
+    outJson["SelectedColor"] = { m_config.selectedColor.x, m_config.selectedColor.y, m_config.selectedColor.z, m_config.selectedColor.w };
+
+    outJson["ShowCursor"] = m_config.showCursor;
+    outJson["CursorOffsetX"] = m_config.cursorOffsetX;
+    outJson["CursorSize"] = m_config.cursorSize;
+    outJson["CursorSmoothSpeed"] = m_config.cursorSmoothSpeed;
+    outJson["ColorSmoothSpeed"] = m_config.colorSmoothSpeed;
+
+    outJson["BgmPath"] = m_config.bgmPath;
+    outJson["BgmVolume"] = m_config.bgmVolume;
+    outJson["TypeSfxPath"] = m_config.typeSfxPath;
+    outJson["MoveSfxPath"] = m_config.moveSfxPath;
+    outJson["ConfirmSfxPath"] = m_config.confirmSfxPath;
+    outJson["SfxVolume"] = m_config.sfxVolume;
+}
+
+void TitleMenuComponent::Deserialize(const nlohmann::json& inJson)
+{
+    auto readFloat2 = [&](const char* key, DirectX::XMFLOAT2& out)
+        {
+            if (inJson.contains(key) && inJson[key].is_array() && inJson[key].size() == 2)
+            {
+                out.x = inJson[key][0];
+                out.y = inJson[key][1];
+            }
+        };
+
+    auto readFloat4 = [&](const char* key, DirectX::XMFLOAT4& out)
+        {
+            if (inJson.contains(key) && inJson[key].is_array() && inJson[key].size() == 4)
+            {
+                out.x = inJson[key][0];
+                out.y = inJson[key][1];
+                out.z = inJson[key][2];
+                out.w = inJson[key][3];
+            }
+        };
+
+    m_config.fontPath = inJson.value("FontPath", m_config.fontPath);
+    m_config.fontSize = inJson.value("FontSize", m_config.fontSize);
+
+    m_config.fadeInOnPlay = inJson.value("FadeInOnPlay", m_config.fadeInOnPlay);
+    m_config.fadeInDuration = inJson.value("FadeInDuration", m_config.fadeInDuration);
+    m_config.fadeOutDuration = inJson.value("FadeOutDuration", m_config.fadeOutDuration);
+    readFloat4("FadeColor", m_config.fadeColor);
+
+    m_config.pressStartText = inJson.value("PressStartText", m_config.pressStartText);
+    readFloat2("PressStartPos", m_config.pressStartPos);
+    m_config.pressStartScale = inJson.value("PressStartScale", m_config.pressStartScale);
+    m_config.centerText = inJson.value("CenterText", m_config.centerText);
+    m_config.typeCharsPerSec = inJson.value("TypeCharsPerSec", m_config.typeCharsPerSec);
+    m_config.typeStartDelay = inJson.value("TypeStartDelay", m_config.typeStartDelay);
+    m_config.pulseSpeed = inJson.value("PulseSpeed", m_config.pulseSpeed);
+    m_config.pulseMinAlpha = inJson.value("PulseMinAlpha", m_config.pulseMinAlpha);
+    readFloat4("PressStartColor", m_config.pressStartColor);
+
+    if (inJson.contains("MenuLabels") && inJson["MenuLabels"].is_array() && inJson["MenuLabels"].size() == kMenuCount)
+    {
+        for (std::size_t i{ 0 }; i < kMenuCount; ++i)
+        {
+            m_config.menuLabels[i] = inJson["MenuLabels"][i].get<std::string>();
+        }
+    }
+    readFloat2("MenuAnchorPos", m_config.menuAnchorPos);
+    m_config.menuItemSpacing = inJson.value("MenuItemSpacing", m_config.menuItemSpacing);
+    m_config.menuScale = inJson.value("MenuScale", m_config.menuScale);
+    m_config.menuStaggerDelay = inJson.value("MenuStaggerDelay", m_config.menuStaggerDelay);
+    readFloat4("NormalColor", m_config.normalColor);
+    readFloat4("SelectedColor", m_config.selectedColor);
+
+    m_config.showCursor = inJson.value("ShowCursor", m_config.showCursor);
+    m_config.cursorOffsetX = inJson.value("CursorOffsetX", m_config.cursorOffsetX);
+    m_config.cursorSize = inJson.value("CursorSize", m_config.cursorSize);
+    m_config.cursorSmoothSpeed = inJson.value("CursorSmoothSpeed", m_config.cursorSmoothSpeed);
+    m_config.colorSmoothSpeed = inJson.value("ColorSmoothSpeed", m_config.colorSmoothSpeed);
+
+    m_config.bgmPath = inJson.value("BgmPath", m_config.bgmPath);
+    m_config.bgmVolume = inJson.value("BgmVolume", m_config.bgmVolume);
+    m_config.typeSfxPath = inJson.value("TypeSfxPath", m_config.typeSfxPath);
+    m_config.moveSfxPath = inJson.value("MoveSfxPath", m_config.moveSfxPath);
+    m_config.confirmSfxPath = inJson.value("ConfirmSfxPath", m_config.confirmSfxPath);
+    m_config.sfxVolume = inJson.value("SfxVolume", m_config.sfxVolume);
+
+    if (m_isInitialized)
+    {
+        ReloadFont();
+    }
+    ResetSequence(false);
+}
+
+bool TitleMenuComponent::IsUpTriggered() noexcept
+{
+    auto& input{ Input::Instance() };
+    auto& kb{ input.GetKeyboard() };
+    auto& pad{ input.GetGamePad() };
+
+    const bool kbUp{ kb.IsTriggered('W') || kb.IsTriggered(VK_UP) };
+    const bool dpadUp{ (pad.GetButtonDown() & GamePad::BTN_UP) != 0 };
+
+    const bool analogUp{ pad.GetAxisLY() > kThumbstickThreshold };
+    const bool analogUpTrigger{ analogUp && !m_analogUpWasPressed };
+    m_analogUpWasPressed = analogUp;
+
+    if (kbUp) input.SetLastUsedDevice(InputDevice::Keyboard);
+    if (dpadUp || analogUpTrigger) input.SetLastUsedDevice(InputDevice::Gamepad);
+
+    return kbUp || dpadUp || analogUpTrigger;
+}
+
+bool TitleMenuComponent::IsDownTriggered() noexcept
+{
+    auto& input{ Input::Instance() };
+    auto& kb{ input.GetKeyboard() };
+    auto& pad{ input.GetGamePad() };
+
+    const bool kbDown{ kb.IsTriggered('S') || kb.IsTriggered(VK_DOWN) };
+    const bool dpadDown{ (pad.GetButtonDown() & GamePad::BTN_DOWN) != 0 };
+
+    const bool analogDown{ pad.GetAxisLY() < -kThumbstickThreshold };
+    const bool analogDownTrigger{ analogDown && !m_analogDownWasPressed };
+    m_analogDownWasPressed = analogDown;
+
+    if (kbDown) input.SetLastUsedDevice(InputDevice::Keyboard);
+    if (dpadDown || analogDownTrigger) input.SetLastUsedDevice(InputDevice::Gamepad);
+
+    return kbDown || dpadDown || analogDownTrigger;
+}
+
+bool TitleMenuComponent::IsConfirmTriggered(bool allowSpace) noexcept
+{
+    auto& input{ Input::Instance() };
+    auto& kb{ input.GetKeyboard() };
+    auto& pad{ input.GetGamePad() };
+
+    bool kbConfirm{ kb.IsTriggered(VK_RETURN) };
+    if (allowSpace)
+    {
+        kbConfirm = kbConfirm || kb.IsTriggered(VK_SPACE);
+    }
+
+    const bool padConfirm{ (pad.GetButtonDown() & (GamePad::BTN_A | GamePad::BTN_START)) != 0 };
+
+    if (kbConfirm) input.SetLastUsedDevice(InputDevice::Keyboard);
+    if (padConfirm) input.SetLastUsedDevice(InputDevice::Gamepad);
+
+    return kbConfirm || padConfirm;
+}
+
+bool TitleMenuComponent::IsBackTriggered() noexcept
+{
+    auto& input{ Input::Instance() };
+    return input.GetKeyboard().IsTriggered(VK_ESCAPE);
+}

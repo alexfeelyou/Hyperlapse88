@@ -33,6 +33,9 @@ public:
     // Recursively renders this object and all its children
     void Render(class ModelRenderer* renderer);
 
+    // Recursively renders post-tonemap 2D UI components on this object and its children
+    void RenderUI(struct ID3D11DeviceContext* dc, float screenW, float screenH);
+
     // Recursively draws debug gizmos for this object and all its children
     void DrawGizmo(const GizmoContext& ctx) noexcept;
 

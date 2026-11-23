@@ -4,6 +4,7 @@
 #include <DirectXMath.h>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 #include <wrl.h>
@@ -28,15 +29,27 @@ public:
     ~FontTTF() = default;
 
     bool Initialize(const std::string& ttfPath, float fontSize, const std::vector<uint32_t>& customCodepoints = {});
-    void Draw(const std::string& utf8Text, float startX, float startY, float scale, DirectX::XMFLOAT4 color = { 1.0f, 1.0f, 1.0f, 1.0f });
-    void Draw3D(const std::string& utf8Text, const Camera* camera, DirectX::XMFLOAT3 worldPos, float scale, DirectX::XMFLOAT4 color = { 1.0f, 1.0f, 1.0f, 1.0f });
+    void Draw(std::string_view utf8Text, float startX, float startY, float scale, DirectX::XMFLOAT4 color = { 1.0f, 1.0f, 1.0f, 1.0f });
+    void Draw3D(std::string_view utf8Text, const Camera* camera, DirectX::XMFLOAT3 worldPos, float scale, DirectX::XMFLOAT4 color = { 1.0f, 1.0f, 1.0f, 1.0f });
+
+    // Computes pixel width and height for alignment and hit-testing 
+    [[nodiscard]] DirectX::XMFLOAT2 MeasureText(std::string_view utf8Text, float scale) const noexcept;
 
     // Bind the dedicated blend state to prevent shared-state corruption (black artifacts)
     void BindRenderState(ID3D11DeviceContext* dc) const;
 
 private:
+    struct FontVertex
+    {
+        DirectX::XMFLOAT3 position;
+        DirectX::XMFLOAT4 color;
+        DirectX::XMFLOAT2 texcoord;
+    };
+
+    static constexpr std::size_t kMaxChars{ 1000 };
+
     std::vector<uint32_t> GenerateDefaultGlyphList(const std::vector<uint32_t>& customKanji);
-    uint32_t DecodeUTF8(const std::string& str, size_t& index);
+    uint32_t DecodeUTF8(std::string_view str, size_t& index) const noexcept;
     void CreateShadersAndBuffers(ID3D11Device* device);
 
 private:
@@ -48,6 +61,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D11BlendState>           m_blendState{}; // Dedicated blend state for safe text rendering
 
     std::unordered_map<uint32_t, GlyphInfo> m_glyphDatabase;
+    std::vector<FontVertex> m_vertexScratch{};
     float m_lineHeight = 0.0f;
     float m_atlasSize = 1024.0f;
 };

@@ -169,6 +169,7 @@
     <ClInclude Include="Source\Engine\Components\RespawnTriggerComponent.h" />
     <ClInclude Include="Source\Engine\Components\SocketComponent.h" />
     <ClInclude Include="Source\Engine\Components\StaticMeshColliderComponent.h" />
+    <ClInclude Include="Source\Engine\Components\TitleMenuComponent.h" />
     <ClInclude Include="Source\Engine\Components\VirtualCameraComponent.h" />
     <ClInclude Include="Source\Engine\Editor\AnimationGraphPanel.h" />
     <ClInclude Include="Source\Engine\Editor\AnimationTimelinePanel.h" />
@@ -181,6 +182,7 @@
     <ClInclude Include="Source\Engine\Graphics\PostProcessEffects.h" />
     <ClInclude Include="Source\Engine\Graphics\PostProcessManager.h" />
     <ClInclude Include="Source\Engine\Graphics\Primitive.h" />
+    <ClInclude Include="Source\Engine\Graphics\ScreenFadeSystem.h" />
     <ClInclude Include="Source\Engine\Graphics\stb_truetype.h" />
     <ClInclude Include="Source\Engine\Graphics\TemporalAAEffect.h" />
     <ClInclude Include="Source\Engine\Helpers\FacingResolver.h" />
@@ -285,6 +287,7 @@
     <ClCompile Include="Source\Engine\Components\RespawnTriggerComponent.cpp" />
     <ClCompile Include="Source\Engine\Components\SocketComponent.cpp" />
     <ClCompile Include="Source\Engine\Components\StaticMeshColliderComponent.cpp" />
+    <ClCompile Include="Source\Engine\Components\TitleMenuComponent.cpp" />
     <ClCompile Include="Source\Engine\Components\VirtualCameraComponent.cpp" />
     <ClCompile Include="Source\Engine\Editor\AnimationGraphPanel.cpp" />
     <ClCompile Include="Source\Engine\Editor\AnimationTimelinePanel.cpp" />
@@ -295,6 +298,7 @@
     <ClCompile Include="Source\Engine\Graphics\PostProcessEffects.cpp" />
     <ClCompile Include="Source\Engine\Graphics\PostProcessManager.cpp" />
     <ClCompile Include="Source\Engine\Graphics\Primitive.cpp" />
+    <ClCompile Include="Source\Engine\Graphics\ScreenFadeSystem.cpp" />
     <ClCompile Include="Source\Engine\Graphics\TemporalAAEffect.cpp" />
     <ClCompile Include="Source\Engine\Helpers\FacingResolver.cpp" />
     <ClCompile Include="Source\Engine\Helpers\SceneSerializer.cpp" />

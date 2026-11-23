@@ -4,7 +4,8 @@
 #include <cstdint>
 
 // Forward declaration
-class GameObject; 
+struct ID3D11DeviceContext;
+class GameObject;
 class ModelRenderer;
 class ShapeRenderer;
 class PrimitiveRenderer;
@@ -58,8 +59,11 @@ public:
     // Critical for cameras, target tracking, and post-movement alignment.
     virtual void LateUpdate(float dt) {}
 
-    // Executes during the GPU submission phase
+    // Executes during the 3D GPU submission phase (HDR)
     virtual void Render(ModelRenderer* renderer) {}
+
+    // Executes strictly after PostProcessManager::EndCapture on the LDR target
+    virtual void RenderUI(ID3D11DeviceContext* dc, float screenW, float screenH) {}
 
     // Hook for drawing Editor-only debug visuals (frustums, radii, etc.) in the scene view.
     virtual void DrawGizmo(const GizmoContext& ctx) noexcept {}
