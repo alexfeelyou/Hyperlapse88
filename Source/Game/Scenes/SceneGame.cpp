@@ -5,6 +5,7 @@
 #include "EditorManager.h"
 #include "SceneGame.h"
 #include "ScreenFadeSystem.h"
+#include "UI2DBatcher.h"
 
 using namespace DirectX;
 
@@ -563,6 +564,7 @@ void SceneGame::Render(float elapsedTime, Camera* camera)
     if (m_postProcess->IsEnabled()) m_postProcess->EndCapture(renderTime);
 
     if (m_sceneRoot) m_sceneRoot->RenderUI(dc, screenW, screenH);
+    Engine::Graphics::UI2DBatcher::Instance().Flush(dc, screenW, screenH);
     if (m_dialogueBox) m_dialogueBox->Render(dc, screenW, screenH);
 
     if (m_fadeAlpha > 0.001f && m_fadeSprite)

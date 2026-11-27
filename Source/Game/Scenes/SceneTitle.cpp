@@ -12,6 +12,7 @@
 #include "SceneTitle.h"
 #include "ScreenFadeSystem.h"
 #include "TitleMenuComponent.h"
+#include "UI2DBatcher.h"
 #include "VirtualCameraComponent.h"
 
 using namespace DirectX;
@@ -242,6 +243,7 @@ void SceneTitle::Render(float dt, Camera* camera)
     {
         m_sceneRoot->RenderUI(dc, screenW, screenH);
     }
+    Engine::Graphics::UI2DBatcher::Instance().Flush(dc, screenW, screenH);
     ScreenFadeSystem::Instance().Render(dc, screenW, screenH);
 
     if (targetCam)

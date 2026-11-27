@@ -11,6 +11,7 @@
 #include "RespawnTriggerComponent.h"
 #include "StaticMeshColliderComponent.h"
 #include "TitleMenuComponent.h"
+#include "UIImageComponent.h"
 #include "VirtualCameraComponent.h"
 
 namespace
@@ -2181,6 +2182,20 @@ void EditorManager::DrawHierarchy(Scene* currentScene) noexcept
             ImGui::Separator();
             ImGui::TextDisabled("UI");
 
+            if (ImGui::MenuItem("UI Image"))
+            {
+                auto imgObj{ std::make_unique<GameObject>("UI_Image") };
+                auto* const rawPtr{ imgObj.get() };
+                imgObj->AddComponent<UIImageComponent>();
+                auto* const rootObj{ currentScene->GetRootGameObject() };
+                rootObj->AddChild(std::move(imgObj));
+                PushUndoAction(std::make_unique<CreateObjectAction>(rootObj, rawPtr));
+                m_selectedObjects.clear();
+                m_selectedObjects.push_back(rawPtr);
+                m_selectedObject = rawPtr;
+                m_selectionAnchor = rawPtr;
+                m_selectedComponent = nullptr;
+            }
             if (ImGui::MenuItem("Title Menu Controller"))
             {
                 auto uiObj = std::make_unique<GameObject>("Title_UI");
