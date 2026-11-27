@@ -41,6 +41,9 @@ public:
     // Flat POD configuration serialized directly into Scene Title
     struct Config
     {
+        // Render Layer (flushes UIImageComponents with sortOrder <= this value before drawing menu text)
+        std::int32_t sortOrder{ 20 };
+
         // Font (SDF atlas bakes once at kSdfBaseFontSize; per-section px sizes scale on GPU)
         std::string fontPath{ "Data/Font/AerosoldierBasic-Regular.ttf" };
 

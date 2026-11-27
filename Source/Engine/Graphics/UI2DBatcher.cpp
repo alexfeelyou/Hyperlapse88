@@ -94,10 +94,18 @@ namespace Engine::Graphics
 
     void UI2DBatcher::Flush(ID3D11DeviceContext* dc, float screenW, float screenH) noexcept
     {
+        FlushUpTo(dc, screenW, screenH, INT32_MAX);
+    }
+
+    void UI2DBatcher::FlushUpTo(ID3D11DeviceContext* dc, float screenW, float screenH, std::int32_t maxSortOrder) noexcept
+    {
         if (!dc || m_commands.empty() || screenW <= 0.0f || screenH <= 0.0f)
         {
-            m_commands.clear();
-            m_nextSequence = 0;
+            if (!dc || screenW <= 0.0f || screenH <= 0.0f)
+            {
+                m_commands.clear();
+                m_nextSequence = 0;
+            }
             return;
         }
 
@@ -119,14 +127,29 @@ namespace Engine::Graphics
                 return a.submitSequence < b.submitSequence;
             });
 
+        // Flush only commands up to maxSortOrder so foreground overlays remain queued.
+        const auto flushEnd{
+            std::upper_bound(m_commands.begin(), m_commands.end(), maxSortOrder,
+                [](std::int32_t limit, const UIDrawCommand& cmd) noexcept
+                {
+                    return limit < cmd.sortOrder;
+                })
+        };
+
+        if (flushEnd == m_commands.begin())
+        {
+            return;
+        }
+
         m_vertices.clear();
         m_batches.clear();
 
         const float invScreenW{ 2.0f / screenW };
         const float invScreenH{ 2.0f / screenH };
 
-        for (const auto& cmd : m_commands)
+        for (auto it{ m_commands.begin() }; it != flushEnd; ++it)
         {
+            const auto& cmd{ *it };
             const float px{ cmd.positionPx.x };
             const float py{ cmd.positionPx.y };
             const float left{ -cmd.pivot.x * cmd.sizePx.x };
@@ -231,8 +254,11 @@ namespace Engine::Graphics
         ID3D11ShaderResourceView* const nullSRV{ nullptr };
         dc->PSSetShaderResources(0, 1, &nullSRV);
 
-        m_commands.clear();
-        m_nextSequence = 0;
+        m_commands.erase(m_commands.begin(), flushEnd);
+        if (m_commands.empty())
+        {
+            m_nextSequence = 0;
+        }
     }
 
     void UI2DBatcher::Shutdown() noexcept

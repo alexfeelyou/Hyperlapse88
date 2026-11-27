@@ -43,6 +43,9 @@ namespace Engine::Graphics
         // Queues a 2D sprite quad for deferred, sorted submission on the LDR backbuffer.
         void Submit(const UIDrawCommand& cmd) noexcept;
 
+        // Flushes queued commands with sortOrder <= maxSortOrder while retaining higher layers for later passes.
+        void FlushUpTo(ID3D11DeviceContext* dc, float screenW, float screenH, std::int32_t maxSortOrder) noexcept;
+
         // Sorts queued commands by (sortOrder, texture), uploads one dynamic VB, and flushes minimal draw calls.
         void Flush(ID3D11DeviceContext* dc, float screenW, float screenH) noexcept;
 

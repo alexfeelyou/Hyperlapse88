@@ -12,6 +12,7 @@
 #include "SceneGame.h"
 #include "ScreenFadeSystem.h"
 #include "TitleMenuComponent.h"
+#include "UI2DBatcher.h"
 #include "UIResizedWindow.h"
 
 REGISTER_COMPONENT(TitleMenuComponent)
@@ -398,6 +399,9 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
     const float scaleY{ screenH / UI::s_baseHeight };
     const float uniformScale{ (std::min)(scaleX, scaleY) };
 
+    // Flush background/logo UIImageComponents up to m_config.sortOrder before drawing immediate text/cursor.
+    Engine::Graphics::UI2DBatcher::Instance().FlushUpTo(dc, screenW, screenH, m_config.sortOrder);
+
     auto* const rs{ Graphics::Instance().GetRenderState() };
     dc->OMSetDepthStencilState(rs->GetDepthStencilState(DepthState::NoTestNoWrite), 0);
 
@@ -530,6 +534,8 @@ void TitleMenuComponent::DrawInspector()
 
     static constexpr const char* kAlignNames[]{ "Left", "Center", "Right" };
 
+    ImGui::DragInt("Sort Order (Z-Layer)", &m_config.sortOrder, 1.0f, -1000, 1000);
+
     ImGui::Separator();
     ImGui::TextDisabled("FONT (SDF)");
     const bool pathChanged{ InputStdString("Font Path (.ttf)", m_config.fontPath) };
@@ -606,6 +612,7 @@ void TitleMenuComponent::DrawInspector()
 
 void TitleMenuComponent::Serialize(nlohmann::json& outJson) const
 {
+    outJson["SortOrder"] = m_config.sortOrder;
     outJson["FontPath"] = m_config.fontPath;
 
     outJson["FadeInOnPlay"] = m_config.fadeInOnPlay;
@@ -677,9 +684,10 @@ void TitleMenuComponent::Deserialize(const nlohmann::json& inJson)
             return static_cast<TextAlign>(raw);
         };
 
+    m_config.sortOrder = inJson.value("SortOrder", m_config.sortOrder);
     m_config.fontPath = inJson.value("FontPath", m_config.fontPath);
 
-    // Backwards compatibility 
+    // Backwards compatibility
     const float legacyFontSize{ inJson.value("FontSize", 42.0f) };
     const TextAlign legacyAlign{ inJson.value("CenterText", true) ? TextAlign::center : TextAlign::left };
 
