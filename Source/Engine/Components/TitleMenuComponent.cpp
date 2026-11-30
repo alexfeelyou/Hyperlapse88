@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <imgui.h>
 #include "System/AudioManager.h"
 #include "System/GamePad.h"
@@ -94,8 +96,36 @@ namespace
     }
 }
 
+namespace
+{
+    [[nodiscard]] std::unique_ptr<Sprite> CreateSafeSprite(ID3D11Device* device, const std::string& path) noexcept
+    {
+        if (!device) return nullptr;
+
+        // Preventive check: Sprite::Sprite(device, path) asserts if path is non-null but missing on disk.
+        // Falling back to nullptr creates a 1x1 white dummy texture so sliders render without crashes.
+        if (!path.empty())
+        {
+            std::error_code ec{};
+            if (std::filesystem::is_regular_file(path, ec))
+            {
+                return std::make_unique<Sprite>(device, path.c_str());
+            }
+        }
+        return std::make_unique<Sprite>(device, nullptr);
+    }
+}
+
 TitleMenuComponent::TitleMenuComponent()
 {
+    // Pre-build "0".."100" lookup table once so runtime rendering
+    for (std::size_t i{ 0 }; i < m_volumeStrings.size(); ++i)
+    {
+        char buf[8]{};
+        std::snprintf(buf, sizeof(buf), "%zu", i);
+        m_volumeStrings[i] = buf;
+    }
+
     ResetSequence(false);
 }
 
@@ -114,10 +144,8 @@ void TitleMenuComponent::EnsureResourcesInitialized() noexcept
 
     m_primitive = std::make_unique<Primitive>(device);
 
-    m_uiOption = std::make_unique<UIOption>();
-    m_uiOption->Initialize(m_primitive.get());
-
     ReloadFont();
+    ReloadSliderSprites();
     m_isInitialized = true;
 }
 
@@ -130,21 +158,43 @@ void TitleMenuComponent::ReloadFont() noexcept
     }
 }
 
+void TitleMenuComponent::ReloadSliderSprites() noexcept
+{
+    auto* const device{ Graphics::Instance().GetDevice() };
+    if (!device)
+    {
+        return;
+    }
+
+    m_sliderTrackSprite = CreateSafeSprite(device, m_config.sliderTrackSpritePath);
+    m_sliderFillSprite = CreateSafeSprite(device, m_config.sliderFillSpritePath);
+    m_sliderKnobSprite = CreateSafeSprite(device, m_config.sliderKnobSpritePath);
+}
+
 void TitleMenuComponent::ResetSequence(bool triggerFadeIn) noexcept
 {
     m_phase = Phase::press_start;
     m_selectedItem = MenuItem::start_game;
+    m_selectedOption = OptionItem::music;
     m_pulseTimer = 0.0f;
     m_cursorInitialized = false;
     m_hasStartedBgm = false;
     m_requireInputRelease = true;
     m_phaseInputLockTimer = 0.0f;
+    m_sliderHoldTimer = 0.0f;
     m_itemColorWeights = { 1.0f, 0.0f, 0.0f };
+    m_optionColorWeights = { 1.0f, 0.0f, 0.0f };
 
     m_pressStartTrack.Reset(CountUtf8Codepoints(m_config.pressStartText));
     for (std::size_t i{ 0 }; i < kMenuCount; ++i)
     {
         m_menuTracks[i].Reset(CountUtf8Codepoints(m_config.menuLabels[i]));
+    }
+
+    m_optionsHeaderTrack.Reset(CountUtf8Codepoints(m_config.optionsHeaderText));
+    for (std::size_t i{ 0 }; i < kOptionCount; ++i)
+    {
+        m_optionTracks[i].Reset(CountUtf8Codepoints(m_config.optionLabels[i]));
     }
 
     if (triggerFadeIn && m_config.fadeInOnPlay)
@@ -153,18 +203,44 @@ void TitleMenuComponent::ResetSequence(bool triggerFadeIn) noexcept
     }
 }
 
-void TitleMenuComponent::EnterMainMenu() noexcept
+void TitleMenuComponent::EnterMainMenu(bool restartTypewriter) noexcept
 {
     m_phase = Phase::main_menu;
-    m_selectedItem = MenuItem::start_game;
     m_cursorInitialized = false;
     m_requireInputRelease = true;
     m_phaseInputLockTimer = kPhaseTransitionInputLock;
-    m_itemColorWeights = { 1.0f, 0.0f, 0.0f };
 
-    for (std::size_t i{ 0 }; i < kMenuCount; ++i)
+    if (restartTypewriter)
     {
-        m_menuTracks[i].Reset(CountUtf8Codepoints(m_config.menuLabels[i]));
+        m_selectedItem = MenuItem::start_game;
+        m_itemColorWeights = { 1.0f, 0.0f, 0.0f };
+        for (std::size_t i{ 0 }; i < kMenuCount; ++i)
+        {
+            m_menuTracks[i].Reset(CountUtf8Codepoints(m_config.menuLabels[i]));
+        }
+    }
+}
+
+void TitleMenuComponent::EnterOptionsMenu() noexcept
+{
+    m_phase = Phase::options_open;
+    m_selectedOption = OptionItem::music;
+    m_cursorInitialized = false;
+    m_requireInputRelease = true;
+    m_phaseInputLockTimer = kPhaseTransitionInputLock;
+    m_sliderHoldTimer = 0.0f;
+    m_optionColorWeights = { 1.0f, 0.0f, 0.0f };
+
+    // Sync slider values from AudioManager 
+    auto& audio{ AudioManager::Instance() };
+    m_optionVolumes[0] = std::clamp(static_cast<int>(std::lround(audio.GetGlobalMusicVolume() * 100.0f)), 0, 100);
+    m_optionVolumes[1] = std::clamp(static_cast<int>(std::lround(audio.GetGlobalSFXVolume() * 100.0f)), 0, 100);
+
+    // Reset typewriter tracks for inline Options text reveal
+    m_optionsHeaderTrack.Reset(CountUtf8Codepoints(m_config.optionsHeaderText));
+    for (std::size_t i{ 0 }; i < kOptionCount; ++i)
+    {
+        m_optionTracks[i].Reset(CountUtf8Codepoints(m_config.optionLabels[i]));
     }
 }
 
@@ -245,7 +321,7 @@ void TitleMenuComponent::Update(float dt)
                 {
                     AudioManager::Instance().PlaySFX(m_config.confirmSfxPath, m_config.sfxVolume);
                 }
-                EnterMainMenu();
+                EnterMainMenu(true);
             }
         }
         break;
@@ -311,22 +387,101 @@ void TitleMenuComponent::Update(float dt)
 
     case Phase::options_open:
     {
-        if (canAcceptInput && IsBackTriggered())
+        // Advance header typewriter track
+        m_optionsHeaderTrack.elapsed += dt;
+        if (!m_optionsHeaderTrack.IsComplete())
         {
-            if (!m_config.confirmSfxPath.empty())
-            {
-                AudioManager::Instance().PlaySFX(m_config.confirmSfxPath, m_config.sfxVolume);
-            }
-            m_requireInputRelease = true;
-            m_phaseInputLockTimer = kPhaseTransitionInputLock;
-            m_phase = Phase::main_menu;
-            return;
+            const std::size_t targetChars{
+                (m_config.typeCharsPerSec > 0.001f)
+                    ? static_cast<std::size_t>(m_optionsHeaderTrack.elapsed * m_config.typeCharsPerSec)
+                    : m_optionsHeaderTrack.totalChars
+            };
+            m_optionsHeaderTrack.revealedChars = (std::min)(targetChars, m_optionsHeaderTrack.totalChars);
         }
 
-        if (m_uiOption)
+        // Advance staggered typewriter tracks for Music / Sound Effects / Back
+        for (std::size_t i{ 0 }; i < kOptionCount; ++i)
         {
-            m_uiOption->Update(dt);
+            auto& track{ m_optionTracks[i] };
+            track.elapsed += dt;
+            if (track.IsComplete()) continue;
+
+            const float itemDelay{ static_cast<float>(i + 1) * m_config.menuStaggerDelay };
+            const float activeTime{ track.elapsed - itemDelay };
+            if (activeTime <= 0.0f) continue;
+
+            const std::size_t targetChars{
+                (m_config.typeCharsPerSec > 0.001f)
+                    ? static_cast<std::size_t>(activeTime * m_config.typeCharsPerSec)
+                    : track.totalChars
+            };
+            track.revealedChars = (std::min)(targetChars, track.totalChars);
         }
+
+        // Always sample edge states so analog sticks latch cleanly across lockouts
+        const bool upTriggered{ IsUpTriggered() };
+        const bool downTriggered{ IsDownTriggered() };
+        const int  sliderStep{ GetHorizontalSliderStep(dt) };
+
+        if (canAcceptInput)
+        {
+            if (IsBackTriggered() || (m_selectedOption == OptionItem::back && IsConfirmTriggered(true)))
+            {
+                if (!m_config.confirmSfxPath.empty())
+                {
+                    AudioManager::Instance().PlaySFX(m_config.confirmSfxPath, m_config.sfxVolume);
+                }
+                EnterMainMenu(true);
+                return;
+            }
+
+            int currentOpt{ static_cast<int>(m_selectedOption) };
+            constexpr int optCount{ static_cast<int>(kOptionCount) };
+
+            if (upTriggered)
+            {
+                currentOpt = (currentOpt + optCount - 1) % optCount;
+                m_selectedOption = static_cast<OptionItem>(currentOpt);
+                m_sliderHoldTimer = 0.0f;
+                if (!m_config.moveSfxPath.empty())
+                {
+                    AudioManager::Instance().PlaySFX(m_config.moveSfxPath, m_config.sfxVolume);
+                }
+            }
+            else if (downTriggered)
+            {
+                currentOpt = (currentOpt + 1) % optCount;
+                m_selectedOption = static_cast<OptionItem>(currentOpt);
+                m_sliderHoldTimer = 0.0f;
+                if (!m_config.moveSfxPath.empty())
+                {
+                    AudioManager::Instance().PlaySFX(m_config.moveSfxPath, m_config.sfxVolume);
+                }
+            }
+            else if (sliderStep != 0 && m_selectedOption != OptionItem::back)
+            {
+                const std::size_t rowIdx{ static_cast<std::size_t>(m_selectedOption) };
+                const int prevVol{ m_optionVolumes[rowIdx] };
+                const int nextVol{ std::clamp(prevVol + sliderStep, 0, 100) };
+
+                if (nextVol != prevVol)
+                {
+                    m_optionVolumes[rowIdx] = nextVol;
+                    const float normalized{ static_cast<float>(nextVol) / 100.0f };
+
+                    if (m_selectedOption == OptionItem::music)
+                    {
+                        AudioManager::Instance().SetGlobalMusicVolume(normalized);
+                    }
+                    else if (m_selectedOption == OptionItem::sfx)
+                    {
+                        AudioManager::Instance().SetGlobalSFXVolume(normalized);
+                    }
+                }
+            }
+        }
+
+        AnimateOptionsVisuals(dt);
         break;
     }
 
@@ -367,6 +522,38 @@ void TitleMenuComponent::AnimateMenuVisuals(float dt) noexcept
     }
 }
 
+void TitleMenuComponent::AnimateOptionsVisuals(float dt) noexcept
+{
+    const float targetY{
+        m_config.optionsAnchorPos.y + static_cast<float>(m_selectedOption) * m_config.optionsRowSpacing
+    };
+
+    if (!m_cursorInitialized)
+    {
+        m_visualCursorY = targetY;
+        m_cursorInitialized = true;
+    }
+
+    const float cursorAlpha{ 1.0f - std::exp(-m_config.cursorSmoothSpeed * dt) };
+    m_visualCursorY = Lerp(m_visualCursorY, targetY, cursorAlpha);
+    if (std::abs(m_visualCursorY - targetY) < 0.05f)
+    {
+        m_visualCursorY = targetY;
+    }
+
+    const float colorAlpha{ 1.0f - std::exp(-m_config.colorSmoothSpeed * dt) };
+    const std::size_t selectedIdx{ static_cast<std::size_t>(m_selectedOption) };
+    for (std::size_t i{ 0 }; i < kOptionCount; ++i)
+    {
+        const float targetWeight{ (i == selectedIdx) ? 1.0f : 0.0f };
+        m_optionColorWeights[i] = Lerp(m_optionColorWeights[i], targetWeight, colorAlpha);
+        if (std::abs(m_optionColorWeights[i] - targetWeight) < 0.01f)
+        {
+            m_optionColorWeights[i] = targetWeight;
+        }
+    }
+}
+
 void TitleMenuComponent::ExecuteSelectedMenuItem() noexcept
 {
     if (!m_config.confirmSfxPath.empty())
@@ -388,7 +575,7 @@ void TitleMenuComponent::ExecuteSelectedMenuItem() noexcept
         break;
 
     case MenuItem::options:
-        m_phase = Phase::options_open;
+        EnterOptionsMenu();
         break;
 
     case MenuItem::exit_game:
@@ -427,7 +614,7 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
     const float scaleY{ screenH / UI::s_baseHeight };
     const float uniformScale{ (std::min)(scaleX, scaleY) };
 
-    // Flush background/logo UIImageComponents up to m_config.sortOrder before drawing immediate text/cursor.
+    // Flush background/logo UIImageComponents up to m_config.sortOrder before drawing immediate text/sprites.
     Engine::Graphics::UI2DBatcher::Instance().FlushUpTo(dc, screenW, screenH, m_config.sortOrder);
 
     auto* const rs{ Graphics::Instance().GetRenderState() };
@@ -536,18 +723,177 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
     }
 
     case Phase::options_open:
-        if (m_uiOption)
+    {
+        // Primitive Divider Line 
+        if (m_config.showOptionsDivider && m_primitive)
         {
-            m_uiOption->Render(dc, screenW, screenH, 1.0f);
+            const float divX{ (m_config.optionsAnchorPos.x + m_config.optionsDividerOffset.x) * scaleX };
+            const float divY{ (m_config.optionsHeaderPos.y + m_config.optionsDividerOffset.y) * scaleY };
+            const float divW{ m_config.optionsDividerSize.x * scaleX };
+            const float divH{ m_config.optionsDividerSize.y * scaleY };
+
+            dc->OMSetBlendState(rs->GetBlendState(BlendState::Transparency), nullptr, 0xFFFFFFFF);
+            m_primitive->Rect(
+                divX, divY, divW, divH,
+                0.0f, 0.0f, 0.0f,
+                m_config.optionsDividerColor.x,
+                m_config.optionsDividerColor.y,
+                m_config.optionsDividerColor.z,
+                m_config.optionsDividerColor.w
+            );
+            m_primitive->Render(dc);
+        }
+
+        // Options Header Typewriter Text
+        const std::string_view visibleHeader{
+            isEditPreview
+                ? std::string_view{ m_config.optionsHeaderText }
+                : Utf8PrefixView(m_config.optionsHeaderText, m_optionsHeaderTrack.revealedChars)
+        };
+        if (!visibleHeader.empty())
+        {
+            const float headerPx{ (std::max)(8.0f, m_config.optionsHeaderFontSize) };
+            const float headerScale{ (headerPx / baseFontSize) * uniformScale };
+            const DirectX::XMFLOAT2 headerBounds{ m_font->MeasureText(m_config.optionsHeaderText, headerScale) };
+            const float headerX{ ComputeAlignedX(m_config.optionsHeaderPos.x * scaleX, headerBounds.x, m_config.optionsHeaderAlign) };
+            const float headerY{ m_config.optionsHeaderPos.y * scaleY };
+
+            m_font->Draw(visibleHeader, headerX, headerY, headerScale, m_config.optionsHeaderColor);
+        }
+
+        // Option Rows (Music / Sound Effects / Back) Typewriter Text + Numeric Value
+        const float itemPx{ (std::max)(8.0f, m_config.optionsItemFontSize) };
+        const float textScale{ (itemPx / baseFontSize) * uniformScale };
+
+        float selectedLeftEdgeX{ m_config.optionsAnchorPos.x * scaleX };
+        const std::size_t selectedIdx{ static_cast<std::size_t>(m_selectedOption) };
+
+        for (std::size_t i{ 0 }; i < kOptionCount; ++i)
+        {
+            const std::string_view fullLabel{ m_config.optionLabels[i] };
+            const std::string_view visibleLabel{
+                isEditPreview
+                    ? fullLabel
+                    : Utf8PrefixView(fullLabel, m_optionTracks[i].revealedChars)
+            };
+
+            const DirectX::XMFLOAT2 bounds{ m_font->MeasureText(fullLabel, textScale) };
+            const float drawX{ ComputeAlignedX(m_config.optionsAnchorPos.x * scaleX, bounds.x, m_config.optionsLabelAlign) };
+            const float drawY{ (m_config.optionsAnchorPos.y + static_cast<float>(i) * m_config.optionsRowSpacing) * scaleY };
+
+            if (i == selectedIdx)
+            {
+                selectedLeftEdgeX = drawX;
+            }
+
+            const float w{ isEditPreview ? ((i == selectedIdx) ? 1.0f : 0.0f) : m_optionColorWeights[i] };
+            const DirectX::XMFLOAT4 textColor{
+                Lerp(m_config.normalColor.x, m_config.selectedColor.x, w),
+                Lerp(m_config.normalColor.y, m_config.selectedColor.y, w),
+                Lerp(m_config.normalColor.z, m_config.selectedColor.z, w),
+                Lerp(m_config.normalColor.w, m_config.selectedColor.w, w)
+            };
+
+            if (!visibleLabel.empty())
+            {
+                m_font->Draw(visibleLabel, drawX, drawY, textScale, textColor);
+            }
+
+            // Render volume percentage once row typewriter finishes (or immediately in Editor Preview)
+            if (i < kSliderRowCount && (isEditPreview || m_optionTracks[i].IsComplete()))
+            {
+                const int vol{ std::clamp(m_optionVolumes[i], 0, 100) };
+                const float valueX{
+                    (m_config.optionsAnchorPos.x + m_config.sliderOffsetX + m_config.sliderWidth + m_config.sliderValueGapX) * scaleX
+                };
+                m_font->Draw(m_volumeStrings[static_cast<std::size_t>(vol)], valueX, drawY, textScale, textColor);
+            }
+        }
+
+        // Slider Sprites (Track, Fill, Knob)
+        for (std::size_t i{ 0 }; i < kSliderRowCount; ++i)
+        {
+            const float rowBaseY{ m_config.optionsAnchorPos.y + static_cast<float>(i) * m_config.optionsRowSpacing };
+            const float trackX{ (m_config.optionsAnchorPos.x + m_config.sliderOffsetX) * scaleX };
+            const float trackY{ (rowBaseY + m_config.sliderOffsetY - (m_config.sliderHeight * 0.5f)) * scaleY };
+            const float trackW{ m_config.sliderWidth * scaleX };
+            const float trackH{ m_config.sliderHeight * scaleY };
+
+            const float percent{ static_cast<float>(std::clamp(m_optionVolumes[i], 0, 100)) / 100.0f };
+
+            if (m_sliderTrackSprite)
+            {
+                m_sliderTrackSprite->Render(
+                    dc, trackX, trackY, 0.0f, trackW, trackH, 0.0f,
+                    m_config.sliderTrackColor.x, m_config.sliderTrackColor.y,
+                    m_config.sliderTrackColor.z, m_config.sliderTrackColor.w
+                );
+            }
+
+            if (m_sliderFillSprite && percent > 0.001f)
+            {
+                m_sliderFillSprite->Render(
+                    dc, trackX, trackY, 0.0f, trackW * percent, trackH, 0.0f,
+                    m_config.sliderFillColor.x, m_config.sliderFillColor.y,
+                    m_config.sliderFillColor.z, m_config.sliderFillColor.w
+                );
+            }
+
+            if (m_sliderKnobSprite)
+            {
+                const float knobW{ m_config.knobWidth * scaleX };
+                const float knobH{ m_config.knobHeight * scaleY };
+                const float usableTrackW{ (std::max)(0.0f, trackW - knobW) };
+                const float knobX{ trackX + (percent * usableTrackW) };
+                const float knobY{ (rowBaseY + m_config.sliderOffsetY - (m_config.knobHeight * 0.5f)) * scaleY };
+
+                const float w{ isEditPreview ? ((i == selectedIdx) ? 1.0f : 0.0f) : m_optionColorWeights[i] };
+                const DirectX::XMFLOAT4 knobColor{
+                    Lerp(m_config.sliderKnobNormalColor.x, m_config.sliderKnobSelectedColor.x, w),
+                    Lerp(m_config.sliderKnobNormalColor.y, m_config.sliderKnobSelectedColor.y, w),
+                    Lerp(m_config.sliderKnobNormalColor.z, m_config.sliderKnobSelectedColor.z, w),
+                    Lerp(m_config.sliderKnobNormalColor.w, m_config.sliderKnobSelectedColor.w, w)
+                };
+
+                m_sliderKnobSprite->Render(
+                    dc, knobX, knobY, 0.0f, knobW, knobH, 0.0f,
+                    knobColor.x, knobColor.y, knobColor.z, knobColor.w
+                );
+            }
+        }
+
+        // Selection Cursor Triangle
+        if (m_config.showCursor && m_primitive)
+        {
+            const float cursorYBase{
+                isEditPreview
+                    ? (m_config.optionsAnchorPos.y + static_cast<float>(m_selectedOption) * m_config.optionsRowSpacing)
+                    : m_visualCursorY
+            };
+
+            const float halfH{ m_config.cursorSize * 0.5f * uniformScale };
+            const float width{ m_config.cursorSize * uniformScale };
+            const float tipX{ selectedLeftEdgeX - (m_config.cursorOffsetX * scaleX) };
+            const float centerY{ (cursorYBase * scaleY) - (baseFontSize * 0.30f * textScale) };
+
+            dc->OMSetBlendState(rs->GetBlendState(BlendState::Transparency), nullptr, 0xFFFFFFFF);
+            m_primitive->Triangle(
+                tipX - width, centerY - halfH,
+                tipX, centerY,
+                tipX - width, centerY + halfH,
+                m_config.selectedColor.x, m_config.selectedColor.y, m_config.selectedColor.z, m_config.selectedColor.w
+            );
+            m_primitive->Render(dc);
         }
         break;
+    }
     }
 }
 
 void TitleMenuComponent::DrawInspector()
 {
     ImGui::TextDisabled("EDITOR PREVIEW");
-    const char* const previewNames[]{ "Title Prompt (Press Any Button)", "Main Menu", "Options Panel" };
+    const char* const previewNames[]{ "Title Prompt (Press Any Button)", "Main Menu", "Options (Typewriter + Sliders)" };
     int previewIdx{ static_cast<int>(m_editPreviewPhase) };
     if (previewIdx > 2) previewIdx = 1;
     if (ImGui::Combo("Preview Phase", &previewIdx, previewNames, IM_ARRAYSIZE(previewNames)))
@@ -621,6 +967,73 @@ void TitleMenuComponent::DrawInspector()
     ImGui::ColorEdit4("Selected Color", &m_config.selectedColor.x);
 
     ImGui::Separator();
+    ImGui::TextDisabled("OPTIONS (TYPEWRITER + SLIDER SPRITES)");
+    if (InputStdString("Options Header", m_config.optionsHeaderText))
+    {
+        m_optionsHeaderTrack.Reset(CountUtf8Codepoints(m_config.optionsHeaderText));
+    }
+    ImGui::DragFloat2("Options Header Pos", &m_config.optionsHeaderPos.x, 1.0f);
+    ImGui::DragFloat("Options Header Size (px)", &m_config.optionsHeaderFontSize, 0.5f, 8.0f, 256.0f, "%.1f px");
+    {
+        int alignIdx{ static_cast<int>(m_config.optionsHeaderAlign) };
+        if (ImGui::Combo("Options Header Align", &alignIdx, kAlignNames, IM_ARRAYSIZE(kAlignNames)))
+        {
+            m_config.optionsHeaderAlign = static_cast<TextAlign>(alignIdx);
+        }
+    }
+    ImGui::ColorEdit4("Options Header Color", &m_config.optionsHeaderColor.x);
+
+    if (InputStdString("Option Label: Music", m_config.optionLabels[0]))
+    {
+        m_optionTracks[0].Reset(CountUtf8Codepoints(m_config.optionLabels[0]));
+    }
+    if (InputStdString("Option Label: SFX", m_config.optionLabels[1]))
+    {
+        m_optionTracks[1].Reset(CountUtf8Codepoints(m_config.optionLabels[1]));
+    }
+    if (InputStdString("Option Label: Back", m_config.optionLabels[2]))
+    {
+        m_optionTracks[2].Reset(CountUtf8Codepoints(m_config.optionLabels[2]));
+    }
+    ImGui::DragFloat2("Options Anchor (1920x1080)", &m_config.optionsAnchorPos.x, 1.0f);
+    ImGui::DragFloat("Options Item Size (px)", &m_config.optionsItemFontSize, 0.5f, 8.0f, 256.0f, "%.1f px");
+    {
+        int alignIdx{ static_cast<int>(m_config.optionsLabelAlign) };
+        if (ImGui::Combo("Options Label Align", &alignIdx, kAlignNames, IM_ARRAYSIZE(kAlignNames)))
+        {
+            m_config.optionsLabelAlign = static_cast<TextAlign>(alignIdx);
+        }
+    }
+    ImGui::DragFloat("Options Row Spacing", &m_config.optionsRowSpacing, 1.0f, 20.0f, 200.0f);
+
+    bool sliderSpriteChanged{ false };
+    sliderSpriteChanged |= InputStdString("Slider Track Sprite", m_config.sliderTrackSpritePath);
+    sliderSpriteChanged |= InputStdString("Slider Fill Sprite", m_config.sliderFillSpritePath);
+    sliderSpriteChanged |= InputStdString("Slider Knob Sprite", m_config.sliderKnobSpritePath);
+    if (sliderSpriteChanged || ImGui::Button("Reload Slider Sprites"))
+    {
+        ReloadSliderSprites();
+    }
+    ImGui::DragFloat("Slider Offset X", &m_config.sliderOffsetX, 1.0f, -800.0f, 1200.0f);
+    ImGui::DragFloat("Slider Offset Y", &m_config.sliderOffsetY, 0.5f, -200.0f, 200.0f);
+    ImGui::DragFloat("Slider Width", &m_config.sliderWidth, 1.0f, 20.0f, 1000.0f);
+    ImGui::DragFloat("Slider Height", &m_config.sliderHeight, 0.5f, 1.0f, 128.0f);
+    ImGui::DragFloat("Knob Width", &m_config.knobWidth, 0.5f, 1.0f, 128.0f);
+    ImGui::DragFloat("Knob Height", &m_config.knobHeight, 0.5f, 1.0f, 128.0f);
+    ImGui::DragFloat("Value Gap X", &m_config.sliderValueGapX, 1.0f, 0.0f, 300.0f);
+    ImGui::ColorEdit4("Slider Track Color", &m_config.sliderTrackColor.x);
+    ImGui::ColorEdit4("Slider Fill Color", &m_config.sliderFillColor.x);
+    ImGui::ColorEdit4("Knob Normal Color", &m_config.sliderKnobNormalColor.x);
+    ImGui::ColorEdit4("Knob Selected Color", &m_config.sliderKnobSelectedColor.x);
+
+    ImGui::Separator();
+    ImGui::TextDisabled("PRIMITIVE UI ACCENTS");
+    ImGui::Checkbox("Show Options Divider", &m_config.showOptionsDivider);
+    ImGui::DragFloat2("Divider Offset", &m_config.optionsDividerOffset.x, 1.0f);
+    ImGui::DragFloat2("Divider Size (W, H)", &m_config.optionsDividerSize.x, 1.0f, 1.0f, 1920.0f);
+    ImGui::ColorEdit4("Divider Color", &m_config.optionsDividerColor.x);
+
+    ImGui::Separator();
     ImGui::TextDisabled("CURSOR");
     ImGui::Checkbox("Show Cursor", &m_config.showCursor);
     ImGui::DragFloat("Cursor Offset X", &m_config.cursorOffsetX, 1.0f, 0.0f, 200.0f);
@@ -668,6 +1081,55 @@ void TitleMenuComponent::Serialize(nlohmann::json& outJson) const
     outJson["MenuStaggerDelay"] = m_config.menuStaggerDelay;
     outJson["NormalColor"] = { m_config.normalColor.x, m_config.normalColor.y, m_config.normalColor.z, m_config.normalColor.w };
     outJson["SelectedColor"] = { m_config.selectedColor.x, m_config.selectedColor.y, m_config.selectedColor.z, m_config.selectedColor.w };
+
+    outJson["OptionsHeaderText"] = m_config.optionsHeaderText;
+    outJson["OptionsHeaderPos"] = { m_config.optionsHeaderPos.x, m_config.optionsHeaderPos.y };
+    outJson["OptionsHeaderFontSize"] = m_config.optionsHeaderFontSize;
+    outJson["OptionsHeaderAlign"] = static_cast<int>(m_config.optionsHeaderAlign);
+    outJson["OptionsHeaderColor"] = {
+        m_config.optionsHeaderColor.x, m_config.optionsHeaderColor.y,
+        m_config.optionsHeaderColor.z, m_config.optionsHeaderColor.w
+    };
+    outJson["OptionLabels"] = { m_config.optionLabels[0], m_config.optionLabels[1], m_config.optionLabels[2] };
+    outJson["OptionsAnchorPos"] = { m_config.optionsAnchorPos.x, m_config.optionsAnchorPos.y };
+    outJson["OptionsItemFontSize"] = m_config.optionsItemFontSize;
+    outJson["OptionsLabelAlign"] = static_cast<int>(m_config.optionsLabelAlign);
+    outJson["OptionsRowSpacing"] = m_config.optionsRowSpacing;
+
+    outJson["SliderTrackSpritePath"] = m_config.sliderTrackSpritePath;
+    outJson["SliderFillSpritePath"] = m_config.sliderFillSpritePath;
+    outJson["SliderKnobSpritePath"] = m_config.sliderKnobSpritePath;
+    outJson["SliderOffsetX"] = m_config.sliderOffsetX;
+    outJson["SliderOffsetY"] = m_config.sliderOffsetY;
+    outJson["SliderWidth"] = m_config.sliderWidth;
+    outJson["SliderHeight"] = m_config.sliderHeight;
+    outJson["KnobWidth"] = m_config.knobWidth;
+    outJson["KnobHeight"] = m_config.knobHeight;
+    outJson["SliderValueGapX"] = m_config.sliderValueGapX;
+    outJson["SliderTrackColor"] = {
+        m_config.sliderTrackColor.x, m_config.sliderTrackColor.y,
+        m_config.sliderTrackColor.z, m_config.sliderTrackColor.w
+    };
+    outJson["SliderFillColor"] = {
+        m_config.sliderFillColor.x, m_config.sliderFillColor.y,
+        m_config.sliderFillColor.z, m_config.sliderFillColor.w
+    };
+    outJson["SliderKnobNormalColor"] = {
+        m_config.sliderKnobNormalColor.x, m_config.sliderKnobNormalColor.y,
+        m_config.sliderKnobNormalColor.z, m_config.sliderKnobNormalColor.w
+    };
+    outJson["SliderKnobSelectedColor"] = {
+        m_config.sliderKnobSelectedColor.x, m_config.sliderKnobSelectedColor.y,
+        m_config.sliderKnobSelectedColor.z, m_config.sliderKnobSelectedColor.w
+    };
+
+    outJson["ShowOptionsDivider"] = m_config.showOptionsDivider;
+    outJson["OptionsDividerOffset"] = { m_config.optionsDividerOffset.x, m_config.optionsDividerOffset.y };
+    outJson["OptionsDividerSize"] = { m_config.optionsDividerSize.x, m_config.optionsDividerSize.y };
+    outJson["OptionsDividerColor"] = {
+        m_config.optionsDividerColor.x, m_config.optionsDividerColor.y,
+        m_config.optionsDividerColor.z, m_config.optionsDividerColor.w
+    };
 
     outJson["ShowCursor"] = m_config.showCursor;
     outJson["CursorOffsetX"] = m_config.cursorOffsetX;
@@ -766,6 +1228,44 @@ void TitleMenuComponent::Deserialize(const nlohmann::json& inJson)
     readFloat4("NormalColor", m_config.normalColor);
     readFloat4("SelectedColor", m_config.selectedColor);
 
+    m_config.optionsHeaderText = inJson.value("OptionsHeaderText", m_config.optionsHeaderText);
+    readFloat2("OptionsHeaderPos", m_config.optionsHeaderPos);
+    m_config.optionsHeaderFontSize = inJson.value("OptionsHeaderFontSize", m_config.optionsHeaderFontSize);
+    m_config.optionsHeaderAlign = readAlign("OptionsHeaderAlign", m_config.optionsHeaderAlign);
+    readFloat4("OptionsHeaderColor", m_config.optionsHeaderColor);
+
+    if (inJson.contains("OptionLabels") && inJson["OptionLabels"].is_array() && inJson["OptionLabels"].size() == kOptionCount)
+    {
+        for (std::size_t i{ 0 }; i < kOptionCount; ++i)
+        {
+            m_config.optionLabels[i] = inJson["OptionLabels"][i].get<std::string>();
+        }
+    }
+    readFloat2("OptionsAnchorPos", m_config.optionsAnchorPos);
+    m_config.optionsItemFontSize = inJson.value("OptionsItemFontSize", m_config.optionsItemFontSize);
+    m_config.optionsLabelAlign = readAlign("OptionsLabelAlign", m_config.optionsLabelAlign);
+    m_config.optionsRowSpacing = inJson.value("OptionsRowSpacing", m_config.optionsRowSpacing);
+
+    m_config.sliderTrackSpritePath = inJson.value("SliderTrackSpritePath", m_config.sliderTrackSpritePath);
+    m_config.sliderFillSpritePath = inJson.value("SliderFillSpritePath", m_config.sliderFillSpritePath);
+    m_config.sliderKnobSpritePath = inJson.value("SliderKnobSpritePath", m_config.sliderKnobSpritePath);
+    m_config.sliderOffsetX = inJson.value("SliderOffsetX", m_config.sliderOffsetX);
+    m_config.sliderOffsetY = inJson.value("SliderOffsetY", m_config.sliderOffsetY);
+    m_config.sliderWidth = inJson.value("SliderWidth", m_config.sliderWidth);
+    m_config.sliderHeight = inJson.value("SliderHeight", m_config.sliderHeight);
+    m_config.knobWidth = inJson.value("KnobWidth", m_config.knobWidth);
+    m_config.knobHeight = inJson.value("KnobHeight", m_config.knobHeight);
+    m_config.sliderValueGapX = inJson.value("SliderValueGapX", m_config.sliderValueGapX);
+    readFloat4("SliderTrackColor", m_config.sliderTrackColor);
+    readFloat4("SliderFillColor", m_config.sliderFillColor);
+    readFloat4("SliderKnobNormalColor", m_config.sliderKnobNormalColor);
+    readFloat4("SliderKnobSelectedColor", m_config.sliderKnobSelectedColor);
+
+    m_config.showOptionsDivider = inJson.value("ShowOptionsDivider", m_config.showOptionsDivider);
+    readFloat2("OptionsDividerOffset", m_config.optionsDividerOffset);
+    readFloat2("OptionsDividerSize", m_config.optionsDividerSize);
+    readFloat4("OptionsDividerColor", m_config.optionsDividerColor);
+
     m_config.showCursor = inJson.value("ShowCursor", m_config.showCursor);
     m_config.cursorOffsetX = inJson.value("CursorOffsetX", m_config.cursorOffsetX);
     m_config.cursorSize = inJson.value("CursorSize", m_config.cursorSize);
@@ -782,6 +1282,7 @@ void TitleMenuComponent::Deserialize(const nlohmann::json& inJson)
     if (m_isInitialized)
     {
         ReloadFont();
+        ReloadSliderSprites();
     }
     ResetSequence(false);
 }
@@ -916,6 +1417,59 @@ bool TitleMenuComponent::IsDownTriggered() noexcept
     if (dpadDown || analogDownTrigger) input.SetLastUsedDevice(InputDevice::Gamepad);
 
     return kbDown || dpadDown || analogDownTrigger;
+}
+
+int TitleMenuComponent::GetHorizontalSliderStep(float dt) noexcept
+{
+    auto& input{ Input::Instance() };
+    auto& kb{ input.GetKeyboard() };
+    auto& pad{ input.GetGamePad() };
+
+    const bool kbLeftTrig{ kb.IsTriggered('A') || kb.IsTriggered(VK_LEFT) };
+    const bool kbRightTrig{ kb.IsTriggered('D') || kb.IsTriggered(VK_RIGHT) };
+    const bool padLeftTrig{ (pad.GetButtonDown() & GamePad::BTN_LEFT) != 0 };
+    const bool padRightTrig{ (pad.GetButtonDown() & GamePad::BTN_RIGHT) != 0 };
+
+    const float padX{ pad.GetAxisLX() };
+    const bool analogLeft{ padX < -kThumbstickThreshold };
+    const bool analogRight{ padX > kThumbstickThreshold };
+    const bool analogLeftTrig{ analogLeft && !m_analogLeftWasPressed };
+    const bool analogRightTrig{ analogRight && !m_analogRightWasPressed };
+    m_analogLeftWasPressed = analogLeft;
+    m_analogRightWasPressed = analogRight;
+
+    if (kbLeftTrig || kbRightTrig) input.SetLastUsedDevice(InputDevice::Keyboard);
+    if (padLeftTrig || padRightTrig || analogLeftTrig || analogRightTrig) input.SetLastUsedDevice(InputDevice::Gamepad);
+
+    if (kbLeftTrig || padLeftTrig || analogLeftTrig)
+    {
+        m_sliderHoldTimer = 0.0f;
+        return -1;
+    }
+    if (kbRightTrig || padRightTrig || analogRightTrig)
+    {
+        m_sliderHoldTimer = 0.0f;
+        return 1;
+    }
+
+    // Safe hold repeat (only fires when game window has keyboard/pad focus)
+    const bool holdLeft{ kb.IsPress('A') || kb.IsPress(VK_LEFT) || ((pad.GetButton() & GamePad::BTN_LEFT) != 0) || analogLeft };
+    const bool holdRight{ kb.IsPress('D') || kb.IsPress(VK_RIGHT) || ((pad.GetButton() & GamePad::BTN_RIGHT) != 0) || analogRight };
+
+    if (holdLeft == holdRight)
+    {
+        m_sliderHoldTimer = 0.0f;
+        return 0;
+    }
+
+    m_sliderHoldTimer += dt;
+    if (m_sliderHoldTimer >= kSliderHoldInitialDelay)
+    {
+        m_sliderHoldTimer -= kSliderHoldRepeatRate;
+        return holdRight ? 1 : -1;
+    }
+
+    return 0;
 }
 
 bool TitleMenuComponent::IsConfirmTriggered(bool allowSpace) noexcept

@@ -222,9 +222,6 @@
     <ClCompile Include="Source\Engine\UI\UIPause.cpp">
       <Filter>Source\Engine\UI</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Engine\UI\UIOption.cpp">
-      <Filter>Source\Engine\UI</Filter>
-    </ClCompile>
     <ClCompile Include="Source\Engine\Camera\Camera.cpp">
       <Filter>Source\Engine\Camera</Filter>
     </ClCompile>
@@ -560,9 +557,6 @@
       <Filter>Source\Engine\UI</Filter>
     </ClInclude>
     <ClInclude Include="Source\Engine\UI\UIPause.h">
-      <Filter>Source\Engine\UI</Filter>
-    </ClInclude>
-    <ClInclude Include="Source\Engine\UI\UIOption.h">
       <Filter>Source\Engine\UI</Filter>
     </ClInclude>
     <ClInclude Include="Source\Engine\VFX\EffectManager.h">

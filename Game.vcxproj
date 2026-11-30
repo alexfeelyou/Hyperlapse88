@@ -194,7 +194,6 @@
     <ClInclude Include="Source\Engine\Light\Light.h" />
     <ClInclude Include="Source\Engine\Skybox\SkyboxRenderer.h" />
     <ClInclude Include="Source\Engine\UI\UIDialogueBox.h" />
-    <ClInclude Include="Source\Engine\UI\UIOption.h" />
     <ClInclude Include="Source\Engine\UI\UIPause.h" />
     <ClInclude Include="Source\Engine\VFX\AnimationController.h" />
     <ClInclude Include="Source\Engine\VFX\EffectManager.h" />
@@ -309,7 +308,6 @@
     <ClCompile Include="Source\Engine\Light\Light.cpp" />
     <ClCompile Include="Source\Engine\Skybox\SkyboxRenderer.cpp" />
     <ClCompile Include="Source\Engine\UI\UIDialogueBox.cpp" />
-    <ClCompile Include="Source\Engine\UI\UIOption.cpp" />
     <ClCompile Include="Source\Engine\UI\UIPause.cpp" />
     <ClCompile Include="Source\Engine\VFX\AnimationController.cpp" />
     <ClCompile Include="Source\Engine\VFX\EffectManager.cpp" />
