@@ -1,0 +1,163 @@
+{
+    "Atmosphere_AutoHarmonize": true,
+    "Atmosphere_BloomIntensityTrim": 1.0,
+    "Atmosphere_ExposureTrim": 0.0,
+    "Atmosphere_FlareIntensityTrim": 1.0,
+    "Atmosphere_FogDistanceTrim": 1.0,
+    "Atmosphere_HarmonizeAmbient": true,
+    "Atmosphere_HarmonizeBloom": true,
+    "Atmosphere_HarmonizeColorGrading": true,
+    "Atmosphere_HarmonizeFog": true,
+    "Atmosphere_HarmonizeShafts": true,
+    "Atmosphere_HarmonizeSunLight": true,
+    "Atmosphere_MieInscatterTrim": 1.0,
+    "Atmosphere_Preset": 0,
+    "Atmosphere_SaturationTrim": 1.0,
+    "Atmosphere_ShaftIntensityTrim": 1.0,
+    "Atmosphere_SunIntensityTrim": 1.0,
+    "Bloom": {
+        "enabled": true,
+        "intensity": 0.5048046112060547,
+        "scatter": 0.7509609460830688,
+        "softKnee": 0.5,
+        "threshold": 0.9467968940734863,
+        "tint": [
+            1.0,
+            0.9490390419960022,
+            0.8767969608306885,
+            1.0
+        ]
+    },
+    "CRT_&_Scanlines": {
+        "enabled": false,
+        "fineDensity": 0.0,
+        "fineOpacity": 0.0,
+        "fineRotation": 0.0,
+        "scanlineSize": 100.0,
+        "scanlineSpeed": 0.0,
+        "scanlineStrength": 0.0,
+        "time": 15.162285804748535
+    },
+    "Color_Grading": {
+        "contrast": 1.060640573501587,
+        "enabled": true,
+        "exposure": 0.14903908967971802,
+        "highlightGainColor": [
+            1.0,
+            0.9790390729904175,
+            0.9177578687667847,
+            1.051601529121399
+        ],
+        "lutFilePath": "",
+        "lutIntensity": 1.0,
+        "saturation": 1.1212812662124634,
+        "shadowLiftColor": [
+            0.10064060986042023,
+            0.18128123879432678,
+            0.2812812328338623,
+            0.12096092104911804
+        ],
+        "temperature": 0.05288275331258774,
+        "tint": -0.0006406120955944061
+    },
+    "Depth_Fog": {
+        "color": [
+            0.6564061045646667,
+            0.7799999713897705,
+            0.91295325756073,
+            1.0
+        ],
+        "enabled": false,
+        "endDistance": 140.64060974121094,
+        "excludeSkybox": true,
+        "heightFalloff": 0.014903907664120197,
+        "heightOffset": 0.0,
+        "startDistance": 9.83984661102295,
+        "sunInscatterColor": [
+            1.0,
+            0.9167969226837158,
+            0.7403907775878906,
+            1.0
+        ],
+        "sunInscatterExponent": 7.951953887939453,
+        "sunInscatterIntensity": 2.2320306301116943
+    },
+    "Lens_&_Distortion": {
+        "center": [
+            0.5,
+            0.5
+        ],
+        "chromaticAberration": 0.0,
+        "distortion": 0.0,
+        "enabled": false,
+        "glitchStrength": 0.0,
+        "time": 15.162285804748535
+    },
+    "Master_Enabled": false,
+    "PSX_Retro": {
+        "colorDepth": 32.0,
+        "ditherStrength": 1.0,
+        "enabled": false,
+        "resHeight": 240.0,
+        "resWidth": 320.0
+    },
+    "Radial_Blur": {
+        "blurStrength": 0.0,
+        "center": [
+            0.5,
+            0.5
+        ],
+        "enabled": false
+    },
+    "Screen-Space_AO": {
+        "aoColor": [
+            0.07999999821186066,
+            0.10000000149011612,
+            0.1599999964237213,
+            1.0
+        ],
+        "bias": 0.02500000037252903,
+        "directLightPreservation": 0.8500000238418579,
+        "enabled": true,
+        "fadeDistance": 120.0,
+        "intensity": 1.25,
+        "radius": 0.550000011920929
+    },
+    "Temporal_AA": {
+        "enabled": false,
+        "historyWeight": 0.8999999761581421,
+        "sharpenAmount": 0.02500000037252903
+    },
+    "Vignette": {
+        "center": [
+            0.5,
+            0.5
+        ],
+        "color": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+        ],
+        "enabled": false,
+        "intensity": 0.0,
+        "rounded": false,
+        "roundness": 0.0,
+        "smoothness": 0.0
+    },
+    "Volumetric_Sun_&_Flare": {
+        "decay": 0.9206406474113464,
+        "density": 0.7541639804840088,
+        "enabled": true,
+        "flareIntensity": 0.4048045873641968,
+        "glareStreakScale": 1.0,
+        "shaftColor": [
+            1.0,
+            0.9367969036102295,
+            0.7910314202308655,
+            1.0
+        ],
+        "shaftIntensity": 0.8612107634544373,
+        "sunRadius": 0.3799999952316284
+    }
+}

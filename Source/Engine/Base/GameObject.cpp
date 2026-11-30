@@ -83,6 +83,21 @@ void GameObject::Render(ModelRenderer* renderer)
     }
 }
 
+void GameObject::RenderUI(ID3D11DeviceContext* dc, float screenW, float screenH)
+{
+    if (!m_isActive) return;
+
+    for (const auto& component : m_components)
+    {
+        component->RenderUI(dc, screenW, screenH);
+    }
+
+    for (const auto& child : m_children)
+    {
+        child->RenderUI(dc, screenW, screenH);
+    }
+}
+
 void GameObject::DrawGizmo(const GizmoContext& ctx) noexcept
 {
     if (!m_isActive) return;

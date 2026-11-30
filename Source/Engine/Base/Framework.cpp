@@ -1,4 +1,5 @@
 ﻿#include "Framework.h"
+#include "ScreenFadeSystem.h"
 
 namespace
 {
@@ -139,6 +140,7 @@ Framework::Framework()
 Framework::~Framework()
 {
     scene.reset();
+    ScreenFadeSystem::Instance().Shutdown();
     WindowManager::Instance().ClearAll();
     ImGuiRenderer::Finalize();
     pInstance = nullptr;
@@ -183,23 +185,16 @@ void Framework::Update(float elapsedTime)
     Input::Instance().Update();
     AudioManager::Instance().Update(elapsedTime);
 
-    ImGuiRenderer::NewFrame(); 
+    ImGuiRenderer::NewFrame();
 
-    // Extract active for ImGuizmo
-    Camera* activeCam{ nullptr };
-    if (auto* gameScene{ dynamic_cast<SceneGame*>(scene.get()) })
-    {
-        activeCam = gameScene->GetMainCamera();
-    }
-    else if (auto* titleScene{ dynamic_cast<SceneTitle*>(scene.get()) })
-    {
-        activeCam = titleScene->GetCamera();
-    }
+    // Extract active camera polymorphically for ImGuizmo
+    Camera* const activeCam{ scene ? scene->GetMainCamera() : nullptr };
 
     // Pass the camera down into the Editor so the Gizmo knows how to render
     EditorManager::Instance().Draw(scene.get(), activeCam);
 
     if (scene) scene->Update(elapsedTime);
+    ScreenFadeSystem::Instance().Update(elapsedTime);
 }
 
 void Framework::ForceUpdateRender()

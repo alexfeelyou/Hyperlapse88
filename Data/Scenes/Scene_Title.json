@@ -1,0 +1,311 @@
+{
+    "EnvironmentIllumination": {
+        "GroundColor": [
+            0.4048045873641968,
+            0.4790390729904175,
+            0.29743754863739014
+        ],
+        "GroundIntensity": 0.49839848279953003,
+        "SkyColor": [
+            0.41871875524520874,
+            0.6983984708786011,
+            0.9477578401565552
+        ],
+        "SkyIntensity": 0.846796989440918,
+        "SkyboxPaths": [
+            "",
+            "",
+            "",
+            "",
+            "",
+            ""
+        ]
+    },
+    "SceneObjects": [
+        {
+            "Children": [
+                {
+                    "Children": [],
+                    "Components": [
+                        {
+                            "Type": "UIImageComponent",
+                            "anchor": 9,
+                            "color": [
+                                1.0,
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
+                            "offsetPx": [
+                                0.0,
+                                0.0
+                            ],
+                            "pivot": [
+                                0.5,
+                                0.5
+                            ],
+                            "preserveAspect": true,
+                            "rotationDeg": 0.0,
+                            "sizePx": [
+                                1920.0,
+                                1080.0
+                            ],
+                            "sortOrder": 0,
+                            "texturePath": "Data/Sprite/Scene Title/SPR_TITLE_BACKGROUND.png",
+                            "uvRect": [
+                                0.0,
+                                0.0,
+                                1.0,
+                                1.0
+                            ],
+                            "visible": true
+                        }
+                    ],
+                    "IsActive": true,
+                    "Name": "Title_UI",
+                    "PosX": 0.0,
+                    "PosY": 0.0,
+                    "PosZ": 0.0,
+                    "RotX": 0.0,
+                    "RotY": 0.0,
+                    "RotZ": 0.0,
+                    "ScaleX": 1.0,
+                    "ScaleY": 1.0,
+                    "ScaleZ": 1.0
+                },
+                {
+                    "Children": [],
+                    "Components": [
+                        {
+                            "Type": "UIImageComponent",
+                            "anchor": 4,
+                            "color": [
+                                1.0,
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
+                            "offsetPx": [
+                                -475.0,
+                                -60.0
+                            ],
+                            "pivot": [
+                                0.5,
+                                0.5
+                            ],
+                            "preserveAspect": true,
+                            "rotationDeg": 0.0,
+                            "sizePx": [
+                                1031.0,
+                                766.0
+                            ],
+                            "sortOrder": 1,
+                            "texturePath": "Data/Sprite/Scene Title/SPR_TITLE_LOGO.png",
+                            "uvRect": [
+                                0.0,
+                                0.0,
+                                1.0,
+                                1.0
+                            ],
+                            "visible": true
+                        }
+                    ],
+                    "IsActive": true,
+                    "Name": "Title_Logo",
+                    "PosX": 0.0,
+                    "PosY": 0.0,
+                    "PosZ": 0.0,
+                    "RotX": -0.0,
+                    "RotY": 0.0,
+                    "RotZ": -0.0,
+                    "ScaleX": 1.0,
+                    "ScaleY": 1.0,
+                    "ScaleZ": 1.0
+                }
+            ],
+            "Components": [],
+            "IsActive": true,
+            "Name": "Sprite",
+            "PosX": 0.0,
+            "PosY": 0.0,
+            "PosZ": 0.0,
+            "RotX": 0.0,
+            "RotY": 0.0,
+            "RotZ": 0.0,
+            "ScaleX": 1.0,
+            "ScaleY": 1.0,
+            "ScaleZ": 1.0
+        },
+        {
+            "Children": [],
+            "Components": [
+                {
+                    "BgmPath": "",
+                    "BgmVolume": 0.25,
+                    "ColorSmoothSpeed": 12.0,
+                    "ConfirmSfxPath": "",
+                    "CursorOffsetX": 28.0,
+                    "CursorSize": 14.0,
+                    "CursorSmoothSpeed": 16.0,
+                    "FadeColor": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ],
+                    "FadeInDuration": 1.5,
+                    "FadeInOnPlay": true,
+                    "FadeOutDuration": 1.0,
+                    "FontPath": "Data/Font/AerosoldierBasic-Regular.ttf",
+                    "KnobHeight": 28.0,
+                    "KnobWidth": 16.0,
+                    "MenuAlign": 0,
+                    "MenuAnchorPos": [
+                        1222.0,
+                        444.0
+                    ],
+                    "MenuItemFontPaths": [
+                        "",
+                        "",
+                        ""
+                    ],
+                    "MenuItemFontSizes": [
+                        124.0,
+                        107.0,
+                        107.0
+                    ],
+                    "MenuItemSpacing": 128.0,
+                    "MenuLabels": [
+                        "New GAME",
+                        "Options",
+                        "Exit"
+                    ],
+                    "MenuStaggerDelay": 0.11999999731779099,
+                    "MoveSfxPath": "",
+                    "NormalColor": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ],
+                    "OptionLabels": [
+                        "Music",
+                        "Sound Effects",
+                        "BAck"
+                    ],
+                    "OptionsAnchorPos": [
+                        1066.0,
+                        443.0
+                    ],
+                    "OptionsDividerColor": [
+                        1.0,
+                        1.0,
+                        1.0,
+                        0.6499999761581421
+                    ],
+                    "OptionsDividerOffset": [
+                        -13.0,
+                        30.0
+                    ],
+                    "OptionsDividerSize": [
+                        802.0,
+                        3.0
+                    ],
+                    "OptionsHeaderAlign": 1,
+                    "OptionsHeaderColor": [
+                        1.0,
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "OptionsHeaderFontPath": "",
+                    "OptionsHeaderFontSize": 107.0,
+                    "OptionsHeaderPos": [
+                        1168.0,
+                        293.0
+                    ],
+                    "OptionsHeaderText": "Options",
+                    "OptionsItemFontSize": 62.0,
+                    "OptionsLabelAlign": 0,
+                    "OptionsLabelFontPath": "",
+                    "OptionsRowSpacing": 108.0,
+                    "OptionsValueFontPath": "Data/Font/Next Ups.ttf",
+                    "OptionsValueFontSize": 34.0,
+                    "PressStartAlign": 1,
+                    "PressStartColor": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ],
+                    "PressStartFontPath": "",
+                    "PressStartFontSize": 138.0,
+                    "PressStartPos": [
+                        1476.0,
+                        582.0
+                    ],
+                    "PressStartText": "Press AnythInG",
+                    "PulseMinAlpha": 0.3499999940395355,
+                    "PulseSpeed": 3.0,
+                    "SelectedColor": [
+                        1.0,
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "SfxVolume": 0.5,
+                    "ShowCursor": false,
+                    "ShowOptionsDivider": true,
+                    "SliderFillColor": [
+                        1.0,
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "SliderFillSpritePath": "",
+                    "SliderHeight": 10.0,
+                    "SliderKnobNormalColor": [
+                        0.7200000286102295,
+                        0.7200000286102295,
+                        0.7200000286102295,
+                        1.0
+                    ],
+                    "SliderKnobSelectedColor": [
+                        1.0,
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "SliderKnobSpritePath": "",
+                    "SliderOffsetX": 340.0,
+                    "SliderOffsetY": -14.0,
+                    "SliderTrackColor": [
+                        0.2800000011920929,
+                        0.2800000011920929,
+                        0.2800000011920929,
+                        0.8999999761581421
+                    ],
+                    "SliderTrackSpritePath": "",
+                    "SliderValueGapX": 24.0,
+                    "SliderWidth": 320.0,
+                    "SortOrder": 20,
+                    "Type": "TitleMenuComponent",
+                    "TypeCharsPerSec": 18.0,
+                    "TypeSfxPath": "",
+                    "TypeStartDelay": 1.5
+                }
+            ],
+            "IsActive": true,
+            "Name": "Title_UI",
+            "PosX": 0.0,
+            "PosY": 0.0,
+            "PosZ": 0.0,
+            "RotX": 0.0,
+            "RotY": 0.0,
+            "RotZ": 0.0,
+            "ScaleX": 1.0,
+            "ScaleY": 1.0,
+            "ScaleZ": 1.0
+        }
+    ]
+}

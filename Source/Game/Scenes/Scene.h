@@ -32,6 +32,9 @@ public:
 	// GUIï`âÊèàóù
 	virtual void DrawGUI() {}
 
+	// Allows the editor and framework to access the active camera universally
+	[[nodiscard]] virtual class Camera* GetMainCamera() const noexcept { return nullptr; }
+
 	// Allows the editor to access post-processing universally
 	[[nodiscard]] virtual class PostProcessManager* GetPostProcessManager() const noexcept { return nullptr; }
 

@@ -64,7 +64,7 @@ public:
     void Render(float elapsedTime, Camera* camera = nullptr) override;
     void OnResize(int width, int height) override;
 
-    [[nodiscard]] Camera* GetMainCamera() const noexcept { return m_mainCamera.get(); }
+    [[nodiscard]] Camera* GetMainCamera() const noexcept override { return m_mainCamera.get(); }
     [[nodiscard]] PostProcessManager* GetPostProcessManager() const noexcept override { return m_postProcess.get(); }
 
     [[nodiscard]] std::string_view GetSceneSavePath() const noexcept override { return "Data/Scenes/Scene_Game.json"; }
