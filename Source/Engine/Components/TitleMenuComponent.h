@@ -53,8 +53,8 @@ public:
         float             fadeOutDuration{ 1.0f };
         DirectX::XMFLOAT4 fadeColor{ 0.0f, 0.0f, 0.0f, 1.0f };
 
-        // Press Start Typewriter
-        std::string       pressStartText{ "PRESS START" };
+        // Title Prompt Typewriter 
+        std::string       pressStartText{ "PRESS ANY BUTTON" };
         DirectX::XMFLOAT2 pressStartPos{ 960.0f, 840.0f };
         float             pressStartFontSize{ 48.0f };
         TextAlign         pressStartAlign{ TextAlign::center };
@@ -117,6 +117,7 @@ private:
     static constexpr std::size_t kMenuCount{ static_cast<std::size_t>(MenuItem::count) };
     static constexpr float kThumbstickThreshold{ 0.5f };
     static constexpr float kSdfBaseFontSize{ 48.0f };
+    static constexpr float kPhaseTransitionInputLock{ 0.18f };
 
     struct TypewriterTrack
     {
@@ -140,6 +141,8 @@ private:
     void ExecuteSelectedMenuItem() noexcept;
     void AnimateMenuVisuals(float dt) noexcept;
 
+    [[nodiscard]] bool IsAnyTitlePromptTriggered() noexcept;
+    [[nodiscard]] bool IsAnyTitleInputHeld() const noexcept;
     [[nodiscard]] bool IsUpTriggered() noexcept;
     [[nodiscard]] bool IsDownTriggered() noexcept;
     [[nodiscard]] bool IsConfirmTriggered(bool allowSpace) noexcept;
@@ -171,4 +174,8 @@ private:
     // Analog stick debounce
     bool m_analogUpWasPressed{ false };
     bool m_analogDownWasPressed{ false };
+
+    // Preventive input latches: blocks held keys across fades/phases and prevents double-tap bleed-through
+    bool  m_requireInputRelease{ true };
+    float m_phaseInputLockTimer{ 0.0f };
 };

@@ -137,6 +137,8 @@ void TitleMenuComponent::ResetSequence(bool triggerFadeIn) noexcept
     m_pulseTimer = 0.0f;
     m_cursorInitialized = false;
     m_hasStartedBgm = false;
+    m_requireInputRelease = true;
+    m_phaseInputLockTimer = 0.0f;
     m_itemColorWeights = { 1.0f, 0.0f, 0.0f };
 
     m_pressStartTrack.Reset(CountUtf8Codepoints(m_config.pressStartText));
@@ -156,6 +158,8 @@ void TitleMenuComponent::EnterMainMenu() noexcept
     m_phase = Phase::main_menu;
     m_selectedItem = MenuItem::start_game;
     m_cursorInitialized = false;
+    m_requireInputRelease = true;
+    m_phaseInputLockTimer = kPhaseTransitionInputLock;
     m_itemColorWeights = { 1.0f, 0.0f, 0.0f };
 
     for (std::size_t i{ 0 }; i < kMenuCount; ++i)
@@ -182,8 +186,21 @@ void TitleMenuComponent::Update(float dt)
 
     if (ScreenFadeSystem::Instance().IsBlockingInput())
     {
+        m_requireInputRelease = true;
         return;
     }
+
+    if (m_phaseInputLockTimer > 0.0f)
+    {
+        m_phaseInputLockTimer = (std::max)(0.0f, m_phaseInputLockTimer - dt);
+    }
+
+    if (m_requireInputRelease && !IsAnyTitleInputHeld())
+    {
+        m_requireInputRelease = false;
+    }
+
+    const bool canAcceptInput{ !m_requireInputRelease && m_phaseInputLockTimer <= 0.0f };
 
     switch (m_phase)
     {
@@ -213,12 +230,14 @@ void TitleMenuComponent::Update(float dt)
             m_pulseTimer += dt;
         }
 
-        if (IsConfirmTriggered(true))
+        if (canAcceptInput && IsAnyTitlePromptTriggered())
         {
             if (!m_pressStartTrack.IsComplete())
             {
-                // Snap typewriter to 100% on first confirm press
+                // Snap typewriter to 100% and apply brief lockout so rapid spam cannot skip straight into Main Menu
                 m_pressStartTrack.revealedChars = m_pressStartTrack.totalChars;
+                m_requireInputRelease = true;
+                m_phaseInputLockTimer = kPhaseTransitionInputLock;
             }
             else
             {
@@ -253,30 +272,37 @@ void TitleMenuComponent::Update(float dt)
             track.revealedChars = (std::min)(targetChars, track.totalChars);
         }
 
-        int currentIndex{ static_cast<int>(m_selectedItem) };
-        constexpr int itemCount{ static_cast<int>(kMenuCount) };
+        // Always sample navigation edges so holding a stick/key during a lockout never fires on release
+        const bool upTriggered{ IsUpTriggered() };
+        const bool downTriggered{ IsDownTriggered() };
 
-        if (IsUpTriggered())
+        if (canAcceptInput)
         {
-            currentIndex = (currentIndex + itemCount - 1) % itemCount;
-            m_selectedItem = static_cast<MenuItem>(currentIndex);
-            if (!m_config.moveSfxPath.empty())
+            int currentIndex{ static_cast<int>(m_selectedItem) };
+            constexpr int itemCount{ static_cast<int>(kMenuCount) };
+
+            if (upTriggered)
             {
-                AudioManager::Instance().PlaySFX(m_config.moveSfxPath, m_config.sfxVolume);
+                currentIndex = (currentIndex + itemCount - 1) % itemCount;
+                m_selectedItem = static_cast<MenuItem>(currentIndex);
+                if (!m_config.moveSfxPath.empty())
+                {
+                    AudioManager::Instance().PlaySFX(m_config.moveSfxPath, m_config.sfxVolume);
+                }
             }
-        }
-        else if (IsDownTriggered())
-        {
-            currentIndex = (currentIndex + 1) % itemCount;
-            m_selectedItem = static_cast<MenuItem>(currentIndex);
-            if (!m_config.moveSfxPath.empty())
+            else if (downTriggered)
             {
-                AudioManager::Instance().PlaySFX(m_config.moveSfxPath, m_config.sfxVolume);
+                currentIndex = (currentIndex + 1) % itemCount;
+                m_selectedItem = static_cast<MenuItem>(currentIndex);
+                if (!m_config.moveSfxPath.empty())
+                {
+                    AudioManager::Instance().PlaySFX(m_config.moveSfxPath, m_config.sfxVolume);
+                }
             }
-        }
-        else if (IsConfirmTriggered(true))
-        {
-            ExecuteSelectedMenuItem();
+            else if (IsConfirmTriggered(true))
+            {
+                ExecuteSelectedMenuItem();
+            }
         }
 
         AnimateMenuVisuals(dt);
@@ -285,12 +311,14 @@ void TitleMenuComponent::Update(float dt)
 
     case Phase::options_open:
     {
-        if (IsBackTriggered() || IsConfirmTriggered(false))
+        if (canAcceptInput && IsBackTriggered())
         {
             if (!m_config.confirmSfxPath.empty())
             {
                 AudioManager::Instance().PlaySFX(m_config.confirmSfxPath, m_config.sfxVolume);
             }
+            m_requireInputRelease = true;
+            m_phaseInputLockTimer = kPhaseTransitionInputLock;
             m_phase = Phase::main_menu;
             return;
         }
@@ -519,7 +547,7 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
 void TitleMenuComponent::DrawInspector()
 {
     ImGui::TextDisabled("EDITOR PREVIEW");
-    const char* const previewNames[]{ "Press Start", "Main Menu", "Options Panel" };
+    const char* const previewNames[]{ "Title Prompt (Press Any Button)", "Main Menu", "Options Panel" };
     int previewIdx{ static_cast<int>(m_editPreviewPhase) };
     if (previewIdx > 2) previewIdx = 1;
     if (ImGui::Combo("Preview Phase", &previewIdx, previewNames, IM_ARRAYSIZE(previewNames)))
@@ -533,7 +561,6 @@ void TitleMenuComponent::DrawInspector()
     }
 
     static constexpr const char* kAlignNames[]{ "Left", "Center", "Right" };
-
     ImGui::DragInt("Sort Order (Z-Layer)", &m_config.sortOrder, 1.0f, -1000, 1000);
 
     ImGui::Separator();
@@ -552,7 +579,7 @@ void TitleMenuComponent::DrawInspector()
     ImGui::ColorEdit4("Fade Color", &m_config.fadeColor.x);
 
     ImGui::Separator();
-    ImGui::TextDisabled("PRESS START (TYPEWRITER)");
+    ImGui::TextDisabled("TITLE PROMPT (TYPEWRITER)");
     if (InputStdString("Prompt Text", m_config.pressStartText))
     {
         m_pressStartTrack.Reset(CountUtf8Codepoints(m_config.pressStartText));
@@ -759,6 +786,100 @@ void TitleMenuComponent::Deserialize(const nlohmann::json& inJson)
     ResetSequence(false);
 }
 
+namespace
+{
+    constexpr GamePadButton kTitlePromptPadMask{
+        GamePad::BTN_A | GamePad::BTN_B | GamePad::BTN_X | GamePad::BTN_Y |
+        GamePad::BTN_START | GamePad::BTN_BACK |
+        GamePad::BTN_LEFT_SHOULDER | GamePad::BTN_RIGHT_SHOULDER |
+        GamePad::BTN_LEFT_THUMB | GamePad::BTN_RIGHT_THUMB |
+        GamePad::BTN_UP | GamePad::BTN_DOWN | GamePad::BTN_LEFT | GamePad::BTN_RIGHT
+    };
+
+    [[nodiscard]] bool IsTitleAcceptVirtualKey(int vk) noexcept
+    {
+        if (vk == VK_RETURN || vk == VK_SPACE) return true;
+        if (vk >= 'A' && vk <= 'Z') return true;
+        if (vk >= '0' && vk <= '9') return true;
+        if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) return true;
+        return false;
+    }
+}
+
+bool TitleMenuComponent::IsAnyTitleInputHeld() const noexcept
+{
+    auto& input{ Input::Instance() };
+    const auto& kb{ input.GetKeyboard() };
+    const auto& pad{ input.GetGamePad() };
+    const auto& mouse{ input.GetMouse() };
+
+    if ((pad.GetButton() & kTitlePromptPadMask) != 0)
+    {
+        return true;
+    }
+
+    if ((mouse.GetButton() & Mouse::BTN_LEFT) != 0)
+    {
+        return true;
+    }
+
+    if (kb.IsPress(VK_ESCAPE) || kb.IsPress(VK_UP) || kb.IsPress(VK_DOWN) || kb.IsPress(VK_LEFT) || kb.IsPress(VK_RIGHT))
+    {
+        return true;
+    }
+
+    for (int vk{ 0x08 }; vk <= 0x69; ++vk)
+    {
+        if (IsTitleAcceptVirtualKey(vk) && kb.IsPress(vk))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool TitleMenuComponent::IsAnyTitlePromptTriggered() noexcept
+{
+    auto& input{ Input::Instance() };
+    const auto& kb{ input.GetKeyboard() };
+    const auto& pad{ input.GetGamePad() };
+    const auto& mouse{ input.GetMouse() };
+
+    if ((pad.GetButtonDown() & kTitlePromptPadMask) != 0)
+    {
+        input.SetLastUsedDevice(InputDevice::Gamepad);
+        return true;
+    }
+
+    bool kbOrMouseTriggered{ false };
+
+    if ((mouse.GetButtonDown() & Mouse::BTN_LEFT) != 0 && !ImGui::GetIO().WantCaptureMouse)
+    {
+        kbOrMouseTriggered = true;
+    }
+
+    if (!kbOrMouseTriggered)
+    {
+        for (int vk{ 0x08 }; vk <= 0x69; ++vk)
+        {
+            if (IsTitleAcceptVirtualKey(vk) && kb.IsTriggered(vk))
+            {
+                kbOrMouseTriggered = true;
+                break;
+            }
+        }
+    }
+
+    if (kbOrMouseTriggered)
+    {
+        input.SetLastUsedDevice(InputDevice::Keyboard);
+        return true;
+    }
+
+    return false;
+}
+
 bool TitleMenuComponent::IsUpTriggered() noexcept
 {
     auto& input{ Input::Instance() };
@@ -809,7 +930,8 @@ bool TitleMenuComponent::IsConfirmTriggered(bool allowSpace) noexcept
         kbConfirm = kbConfirm || kb.IsTriggered(VK_SPACE);
     }
 
-    const bool padConfirm{ (pad.GetButtonDown() & (GamePad::BTN_A | GamePad::BTN_START)) != 0 };
+    // Main Menu Standard: Only South face button (Xbox A) confirms menu items
+    const bool padConfirm{ (pad.GetButtonDown() & GamePad::BTN_A) != 0 };
 
     if (kbConfirm) input.SetLastUsedDevice(InputDevice::Keyboard);
     if (padConfirm) input.SetLastUsedDevice(InputDevice::Gamepad);
@@ -820,5 +942,11 @@ bool TitleMenuComponent::IsConfirmTriggered(bool allowSpace) noexcept
 bool TitleMenuComponent::IsBackTriggered() noexcept
 {
     auto& input{ Input::Instance() };
-    return input.GetKeyboard().IsTriggered(VK_ESCAPE);
+    const bool kbBack{ input.GetKeyboard().IsTriggered(VK_ESCAPE) };
+    const bool padBack{ (input.GetGamePad().GetButtonDown() & GamePad::BTN_B) != 0 };
+
+    if (kbBack) input.SetLastUsedDevice(InputDevice::Keyboard);
+    if (padBack) input.SetLastUsedDevice(InputDevice::Gamepad);
+
+    return kbBack || padBack;
 }
