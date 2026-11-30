@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 #include "System/Sprite.h"
 #include "FontTTF.h"
 #include "IComponent.h"
@@ -52,7 +53,7 @@ public:
         // Render Layer (flushes UIImageComponents with sortOrder <= this value before drawing menu text)
         std::int32_t sortOrder{ 20 };
 
-        // Font (SDF atlas bakes once at kSdfBaseFontSize; per-section px sizes scale on GPU)
+        // Default / Fallback Font (used whenever a section's override font path is empty)
         std::string fontPath{ "Data/Font/AerosoldierBasic-Regular.ttf" };
 
         // Screen Fade
@@ -63,6 +64,7 @@ public:
 
         // Title Prompt Typewriter 
         std::string       pressStartText{ "PRESS ANY BUTTON" };
+        std::string       pressStartFontPath{};
         DirectX::XMFLOAT2 pressStartPos{ 960.0f, 840.0f };
         float             pressStartFontSize{ 48.0f };
         TextAlign         pressStartAlign{ TextAlign::center };
@@ -72,11 +74,16 @@ public:
         float             pulseMinAlpha{ 0.35f };
         DirectX::XMFLOAT4 pressStartColor{ 1.0f, 1.0f, 1.0f, 1.0f };
 
-        // Main Menu (Start Game / Options / Exit) — independent px font size per item
+        // Main Menu (Start Game / Options / Exit) — independent font path & px size per item
         std::array<std::string, static_cast<std::size_t>(MenuItem::count)> menuLabels{
             "START GAME",
             "OPTIONS",
             "EXIT"
+        };
+        std::array<std::string, static_cast<std::size_t>(MenuItem::count)> menuItemFontPaths{
+            "",
+            "",
+            ""
         };
         std::array<float, static_cast<std::size_t>(MenuItem::count)> menuItemFontSizes{
             42.0f,
@@ -92,6 +99,7 @@ public:
 
         // Options Menu (Typewriter Text + Sprite Sliders + Primitive Accents)
         std::string       optionsHeaderText{ "OPTIONS" };
+        std::string       optionsHeaderFontPath{};
         DirectX::XMFLOAT2 optionsHeaderPos{ 960.0f, 520.0f };
         float             optionsHeaderFontSize{ 52.0f };
         TextAlign         optionsHeaderAlign{ TextAlign::center };
@@ -102,8 +110,11 @@ public:
             "SOUND EFFECTS",
             "BACK"
         };
+        std::string       optionsLabelFontPath{};
+        std::string       optionsValueFontPath{};
         DirectX::XMFLOAT2 optionsAnchorPos{ 620.0f, 620.0f };
         float             optionsItemFontSize{ 40.0f };
+        float             optionsValueFontSize{ 40.0f };
         TextAlign         optionsLabelAlign{ TextAlign::left };
         float             optionsRowSpacing{ 68.0f };
 
@@ -186,8 +197,15 @@ private:
         [[nodiscard]] bool IsComplete() const noexcept { return revealedChars >= totalChars; }
     };
 
+    struct CachedFontEntry
+    {
+        std::string              path{};
+        std::unique_ptr<FontTTF> font{};
+    };
+
     void EnsureResourcesInitialized() noexcept;
-    void ReloadFont() noexcept;
+    void ReloadFonts() noexcept;
+    [[nodiscard]] FontTTF* ResolveFont(std::string_view overridePath) const noexcept;
     void ReloadSliderSprites() noexcept;
     void EnterMainMenu(bool restartTypewriter) noexcept;
     void EnterOptionsMenu() noexcept;
@@ -205,12 +223,13 @@ private:
 
     Config m_config{};
 
-    // Runtime visual resources
-    std::unique_ptr<FontTTF>   m_font{};
-    std::unique_ptr<Primitive> m_primitive{};
-    std::unique_ptr<Sprite>    m_sliderTrackSprite{};
-    std::unique_ptr<Sprite>    m_sliderFillSprite{};
-    std::unique_ptr<Sprite>    m_sliderKnobSprite{};
+    // Runtime visual resources 
+    std::unique_ptr<FontTTF>     m_defaultFont{};
+    std::vector<CachedFontEntry> m_fontCache{};
+    std::unique_ptr<Primitive>   m_primitive{};
+    std::unique_ptr<Sprite>      m_sliderTrackSprite{};
+    std::unique_ptr<Sprite>      m_sliderFillSprite{};
+    std::unique_ptr<Sprite>      m_sliderKnobSprite{};
     bool m_isInitialized{ false };
     bool m_hasStartedBgm{ false };
 

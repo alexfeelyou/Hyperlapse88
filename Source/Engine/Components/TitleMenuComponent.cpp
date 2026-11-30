@@ -144,18 +144,78 @@ void TitleMenuComponent::EnsureResourcesInitialized() noexcept
 
     m_primitive = std::make_unique<Primitive>(device);
 
-    ReloadFont();
+    ReloadFonts();
     ReloadSliderSprites();
     m_isInitialized = true;
 }
 
-void TitleMenuComponent::ReloadFont() noexcept
+void TitleMenuComponent::ReloadFonts() noexcept
 {
-    auto newFont{ std::make_unique<FontTTF>() };
-    if (newFont->Initialize(m_config.fontPath, kSdfBaseFontSize))
+    auto tryLoadFont = [](const std::string& path) noexcept -> std::unique_ptr<FontTTF>
+        {
+            if (path.empty()) return nullptr;
+
+            std::error_code ec{};
+            if (!std::filesystem::is_regular_file(path, ec))
+            {
+                return nullptr;
+            }
+
+            auto font{ std::make_unique<FontTTF>() };
+            if (!font->Initialize(path, kSdfBaseFontSize))
+            {
+                return nullptr;
+            }
+            return font;
+        };
+
+    if (auto loadedDefault{ tryLoadFont(m_config.fontPath) })
     {
-        m_font = std::move(newFont);
+        m_defaultFont = std::move(loadedDefault);
     }
+
+    // Rebuild deduplicated cache of section override fonts
+    m_fontCache.clear();
+    m_fontCache.reserve(7);
+
+    auto cacheOverride = [&](const std::string& path) noexcept
+        {
+            if (path.empty() || path == m_config.fontPath) return;
+
+            for (const auto& entry : m_fontCache)
+            {
+                if (entry.path == path) return;
+            }
+
+            if (auto loaded{ tryLoadFont(path) })
+            {
+                m_fontCache.push_back(CachedFontEntry{ path, std::move(loaded) });
+            }
+        };
+
+    cacheOverride(m_config.pressStartFontPath);
+    for (const auto& itemPath : m_config.menuItemFontPaths)
+    {
+        cacheOverride(itemPath);
+    }
+    cacheOverride(m_config.optionsHeaderFontPath);
+    cacheOverride(m_config.optionsLabelFontPath);
+    cacheOverride(m_config.optionsValueFontPath);
+}
+
+FontTTF* TitleMenuComponent::ResolveFont(std::string_view overridePath) const noexcept
+{
+    if (!overridePath.empty())
+    {
+        for (const auto& entry : m_fontCache)
+        {
+            if (entry.path == overridePath && entry.font)
+            {
+                return entry.font.get();
+            }
+        }
+    }
+    return m_defaultFont.get();
 }
 
 void TitleMenuComponent::ReloadSliderSprites() noexcept
@@ -602,7 +662,7 @@ void TitleMenuComponent::ExecuteSelectedMenuItem() noexcept
 void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float screenH)
 {
     EnsureResourcesInitialized();
-    if (!dc || !m_font)
+    if (!dc || !m_defaultFont)
     {
         return;
     }
@@ -620,8 +680,6 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
     auto* const rs{ Graphics::Instance().GetRenderState() };
     dc->OMSetDepthStencilState(rs->GetDepthStencilState(DepthState::NoTestNoWrite), 0);
 
-    const float baseFontSize{ (std::max)(1.0f, m_font->GetBaseFontSize()) };
-
     switch (activePhase)
     {
     case Phase::press_start:
@@ -633,9 +691,11 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
         };
         if (visibleText.empty()) return;
 
+        FontTTF* const promptFont{ ResolveFont(m_config.pressStartFontPath) };
+        const float promptBasePx{ (std::max)(1.0f, promptFont->GetBaseFontSize()) };
         const float clampedPx{ (std::max)(8.0f, m_config.pressStartFontSize) };
-        const float textScale{ (clampedPx / baseFontSize) * uniformScale };
-        const DirectX::XMFLOAT2 fullBounds{ m_font->MeasureText(m_config.pressStartText, textScale) };
+        const float textScale{ (clampedPx / promptBasePx) * uniformScale };
+        const DirectX::XMFLOAT2 fullBounds{ promptFont->MeasureText(m_config.pressStartText, textScale) };
 
         const float drawX{ ComputeAlignedX(m_config.pressStartPos.x * scaleX, fullBounds.x, m_config.pressStartAlign) };
         const float drawY{ m_config.pressStartPos.y * scaleY };
@@ -647,7 +707,7 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
             alpha *= Lerp(m_config.pulseMinAlpha, 1.0f, pulseWave);
         }
 
-        m_font->Draw(
+        promptFont->Draw(
             visibleText,
             drawX, drawY,
             textScale,
@@ -661,6 +721,7 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
     {
         float selectedLeftEdgeX{ m_config.menuAnchorPos.x * scaleX };
         float selectedItemScale{ uniformScale };
+        float selectedItemBasePx{ kSdfBaseFontSize };
 
         for (std::size_t i{ 0 }; i < kMenuCount; ++i)
         {
@@ -671,9 +732,11 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
                     : Utf8PrefixView(fullLabel, m_menuTracks[i].revealedChars)
             };
 
+            FontTTF* const itemFont{ ResolveFont(m_config.menuItemFontPaths[i]) };
+            const float itemBasePx{ (std::max)(1.0f, itemFont->GetBaseFontSize()) };
             const float itemPx{ (std::max)(8.0f, m_config.menuItemFontSizes[i]) };
-            const float textScale{ (itemPx / baseFontSize) * uniformScale };
-            const DirectX::XMFLOAT2 bounds{ m_font->MeasureText(fullLabel, textScale) };
+            const float textScale{ (itemPx / itemBasePx) * uniformScale };
+            const DirectX::XMFLOAT2 bounds{ itemFont->MeasureText(fullLabel, textScale) };
 
             const float drawX{ ComputeAlignedX(m_config.menuAnchorPos.x * scaleX, bounds.x, m_config.menuAlign) };
             const float drawY{ (m_config.menuAnchorPos.y + static_cast<float>(i) * m_config.menuItemSpacing) * scaleY };
@@ -682,6 +745,7 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
             {
                 selectedLeftEdgeX = drawX;
                 selectedItemScale = textScale;
+                selectedItemBasePx = itemBasePx;
             }
 
             if (visibleLabel.empty()) continue;
@@ -694,7 +758,7 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
                 Lerp(m_config.normalColor.w, m_config.selectedColor.w, w)
             };
 
-            m_font->Draw(visibleLabel, drawX, drawY, textScale, color);
+            itemFont->Draw(visibleLabel, drawX, drawY, textScale, color);
         }
 
         if (m_config.showCursor && m_primitive)
@@ -708,7 +772,7 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
             const float halfH{ m_config.cursorSize * 0.5f * uniformScale };
             const float width{ m_config.cursorSize * uniformScale };
             const float tipX{ selectedLeftEdgeX - (m_config.cursorOffsetX * scaleX) };
-            const float centerY{ (cursorYBase * scaleY) - (baseFontSize * 0.30f * selectedItemScale) };
+            const float centerY{ (cursorYBase * scaleY) - (selectedItemBasePx * 0.30f * selectedItemScale) };
 
             dc->OMSetBlendState(rs->GetBlendState(BlendState::Transparency), nullptr, 0xFFFFFFFF);
             m_primitive->Triangle(
@@ -752,18 +816,27 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
         };
         if (!visibleHeader.empty())
         {
+            FontTTF* const headerFont{ ResolveFont(m_config.optionsHeaderFontPath) };
+            const float headerBasePx{ (std::max)(1.0f, headerFont->GetBaseFontSize()) };
             const float headerPx{ (std::max)(8.0f, m_config.optionsHeaderFontSize) };
-            const float headerScale{ (headerPx / baseFontSize) * uniformScale };
-            const DirectX::XMFLOAT2 headerBounds{ m_font->MeasureText(m_config.optionsHeaderText, headerScale) };
+            const float headerScale{ (headerPx / headerBasePx) * uniformScale };
+            const DirectX::XMFLOAT2 headerBounds{ headerFont->MeasureText(m_config.optionsHeaderText, headerScale) };
             const float headerX{ ComputeAlignedX(m_config.optionsHeaderPos.x * scaleX, headerBounds.x, m_config.optionsHeaderAlign) };
             const float headerY{ m_config.optionsHeaderPos.y * scaleY };
 
-            m_font->Draw(visibleHeader, headerX, headerY, headerScale, m_config.optionsHeaderColor);
+            headerFont->Draw(visibleHeader, headerX, headerY, headerScale, m_config.optionsHeaderColor);
         }
 
         // Option Rows (Music / Sound Effects / Back) Typewriter Text + Numeric Value
+        FontTTF* const labelFont{ ResolveFont(m_config.optionsLabelFontPath) };
+        const float labelBasePx{ (std::max)(1.0f, labelFont->GetBaseFontSize()) };
         const float itemPx{ (std::max)(8.0f, m_config.optionsItemFontSize) };
-        const float textScale{ (itemPx / baseFontSize) * uniformScale };
+        const float labelScale{ (itemPx / labelBasePx) * uniformScale };
+
+        FontTTF* const valueFont{ ResolveFont(m_config.optionsValueFontPath) };
+        const float valueBasePx{ (std::max)(1.0f, valueFont->GetBaseFontSize()) };
+        const float valuePx{ (std::max)(8.0f, m_config.optionsValueFontSize) };
+        const float valueScale{ (valuePx / valueBasePx) * uniformScale };
 
         float selectedLeftEdgeX{ m_config.optionsAnchorPos.x * scaleX };
         const std::size_t selectedIdx{ static_cast<std::size_t>(m_selectedOption) };
@@ -777,7 +850,7 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
                     : Utf8PrefixView(fullLabel, m_optionTracks[i].revealedChars)
             };
 
-            const DirectX::XMFLOAT2 bounds{ m_font->MeasureText(fullLabel, textScale) };
+            const DirectX::XMFLOAT2 bounds{ labelFont->MeasureText(fullLabel, labelScale) };
             const float drawX{ ComputeAlignedX(m_config.optionsAnchorPos.x * scaleX, bounds.x, m_config.optionsLabelAlign) };
             const float drawY{ (m_config.optionsAnchorPos.y + static_cast<float>(i) * m_config.optionsRowSpacing) * scaleY };
 
@@ -796,17 +869,17 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
 
             if (!visibleLabel.empty())
             {
-                m_font->Draw(visibleLabel, drawX, drawY, textScale, textColor);
+                labelFont->Draw(visibleLabel, drawX, drawY, labelScale, textColor);
             }
 
-            // Render volume percentage once row typewriter finishes (or immediately in Editor Preview)
+            // Render volume percentage with its dedicated font & size once row typewriter finishes
             if (i < kSliderRowCount && (isEditPreview || m_optionTracks[i].IsComplete()))
             {
                 const int vol{ std::clamp(m_optionVolumes[i], 0, 100) };
                 const float valueX{
                     (m_config.optionsAnchorPos.x + m_config.sliderOffsetX + m_config.sliderWidth + m_config.sliderValueGapX) * scaleX
                 };
-                m_font->Draw(m_volumeStrings[static_cast<std::size_t>(vol)], valueX, drawY, textScale, textColor);
+                valueFont->Draw(m_volumeStrings[static_cast<std::size_t>(vol)], valueX, drawY, valueScale, textColor);
             }
         }
 
@@ -874,7 +947,7 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
             const float halfH{ m_config.cursorSize * 0.5f * uniformScale };
             const float width{ m_config.cursorSize * uniformScale };
             const float tipX{ selectedLeftEdgeX - (m_config.cursorOffsetX * scaleX) };
-            const float centerY{ (cursorYBase * scaleY) - (baseFontSize * 0.30f * textScale) };
+            const float centerY{ (cursorYBase * scaleY) - (labelBasePx * 0.30f * labelScale) };
 
             dc->OMSetBlendState(rs->GetBlendState(BlendState::Transparency), nullptr, 0xFFFFFFFF);
             m_primitive->Triangle(
@@ -910,11 +983,11 @@ void TitleMenuComponent::DrawInspector()
     ImGui::DragInt("Sort Order (Z-Layer)", &m_config.sortOrder, 1.0f, -1000, 1000);
 
     ImGui::Separator();
-    ImGui::TextDisabled("FONT (SDF)");
-    const bool pathChanged{ InputStdString("Font Path (.ttf)", m_config.fontPath) };
-    if (pathChanged || ImGui::Button("Reload Font"))
+    ImGui::TextDisabled("DEFAULT FONT (FALLBACK SDF)");
+    bool anyFontChanged{ InputStdString("Default Font (.ttf)", m_config.fontPath) };
+    if (ImGui::Button("Reload All Fonts"))
     {
-        ReloadFont();
+        anyFontChanged = true;
     }
 
     ImGui::Separator();
@@ -930,6 +1003,7 @@ void TitleMenuComponent::DrawInspector()
     {
         m_pressStartTrack.Reset(CountUtf8Codepoints(m_config.pressStartText));
     }
+    anyFontChanged |= InputStdString("Prompt Font (.ttf)", m_config.pressStartFontPath);
     ImGui::DragFloat2("Prompt Pos (1920x1080)", &m_config.pressStartPos.x, 1.0f);
     ImGui::DragFloat("Prompt Size (px)", &m_config.pressStartFontSize, 0.5f, 8.0f, 256.0f, "%.1f px");
     {
@@ -946,13 +1020,19 @@ void TitleMenuComponent::DrawInspector()
     ImGui::ColorEdit4("Prompt Color", &m_config.pressStartColor.x);
 
     ImGui::Separator();
-    ImGui::TextDisabled("MAIN MENU");
+    ImGui::TextDisabled("MAIN MENU (PER-ITEM FONTS)");
     InputStdString("Label: Start Game", m_config.menuLabels[0]);
+    anyFontChanged |= InputStdString("Font: Start Game (.ttf)", m_config.menuItemFontPaths[0]);
     ImGui::DragFloat("Size: Start Game (px)", &m_config.menuItemFontSizes[0], 0.5f, 8.0f, 256.0f, "%.1f px");
+
     InputStdString("Label: Options", m_config.menuLabels[1]);
+    anyFontChanged |= InputStdString("Font: Options (.ttf)", m_config.menuItemFontPaths[1]);
     ImGui::DragFloat("Size: Options (px)", &m_config.menuItemFontSizes[1], 0.5f, 8.0f, 256.0f, "%.1f px");
+
     InputStdString("Label: Exit", m_config.menuLabels[2]);
+    anyFontChanged |= InputStdString("Font: Exit (.ttf)", m_config.menuItemFontPaths[2]);
     ImGui::DragFloat("Size: Exit (px)", &m_config.menuItemFontSizes[2], 0.5f, 8.0f, 256.0f, "%.1f px");
+
     ImGui::DragFloat2("Menu Anchor (1920x1080)", &m_config.menuAnchorPos.x, 1.0f);
     {
         int alignIdx{ static_cast<int>(m_config.menuAlign) };
@@ -972,6 +1052,7 @@ void TitleMenuComponent::DrawInspector()
     {
         m_optionsHeaderTrack.Reset(CountUtf8Codepoints(m_config.optionsHeaderText));
     }
+    anyFontChanged |= InputStdString("Options Header Font (.ttf)", m_config.optionsHeaderFontPath);
     ImGui::DragFloat2("Options Header Pos", &m_config.optionsHeaderPos.x, 1.0f);
     ImGui::DragFloat("Options Header Size (px)", &m_config.optionsHeaderFontSize, 0.5f, 8.0f, 256.0f, "%.1f px");
     {
@@ -995,8 +1076,11 @@ void TitleMenuComponent::DrawInspector()
     {
         m_optionTracks[2].Reset(CountUtf8Codepoints(m_config.optionLabels[2]));
     }
+    anyFontChanged |= InputStdString("Options Labels Font (.ttf)", m_config.optionsLabelFontPath);
+    anyFontChanged |= InputStdString("Audio Numbers Font (.ttf)", m_config.optionsValueFontPath);
     ImGui::DragFloat2("Options Anchor (1920x1080)", &m_config.optionsAnchorPos.x, 1.0f);
-    ImGui::DragFloat("Options Item Size (px)", &m_config.optionsItemFontSize, 0.5f, 8.0f, 256.0f, "%.1f px");
+    ImGui::DragFloat("Options Label Size (px)", &m_config.optionsItemFontSize, 0.5f, 8.0f, 256.0f, "%.1f px");
+    ImGui::DragFloat("Audio Numbers Size (px)", &m_config.optionsValueFontSize, 0.5f, 8.0f, 256.0f, "%.1f px");
     {
         int alignIdx{ static_cast<int>(m_config.optionsLabelAlign) };
         if (ImGui::Combo("Options Label Align", &alignIdx, kAlignNames, IM_ARRAYSIZE(kAlignNames)))
@@ -1005,6 +1089,11 @@ void TitleMenuComponent::DrawInspector()
         }
     }
     ImGui::DragFloat("Options Row Spacing", &m_config.optionsRowSpacing, 1.0f, 20.0f, 200.0f);
+
+    if (anyFontChanged)
+    {
+        ReloadFonts();
+    }
 
     bool sliderSpriteChanged{ false };
     sliderSpriteChanged |= InputStdString("Slider Track Sprite", m_config.sliderTrackSpritePath);
@@ -1061,6 +1150,7 @@ void TitleMenuComponent::Serialize(nlohmann::json& outJson) const
     outJson["FadeColor"] = { m_config.fadeColor.x, m_config.fadeColor.y, m_config.fadeColor.z, m_config.fadeColor.w };
 
     outJson["PressStartText"] = m_config.pressStartText;
+    outJson["PressStartFontPath"] = m_config.pressStartFontPath;
     outJson["PressStartPos"] = { m_config.pressStartPos.x, m_config.pressStartPos.y };
     outJson["PressStartFontSize"] = m_config.pressStartFontSize;
     outJson["PressStartAlign"] = static_cast<int>(m_config.pressStartAlign);
@@ -1074,6 +1164,7 @@ void TitleMenuComponent::Serialize(nlohmann::json& outJson) const
     };
 
     outJson["MenuLabels"] = { m_config.menuLabels[0], m_config.menuLabels[1], m_config.menuLabels[2] };
+    outJson["MenuItemFontPaths"] = { m_config.menuItemFontPaths[0], m_config.menuItemFontPaths[1], m_config.menuItemFontPaths[2] };
     outJson["MenuItemFontSizes"] = { m_config.menuItemFontSizes[0], m_config.menuItemFontSizes[1], m_config.menuItemFontSizes[2] };
     outJson["MenuAnchorPos"] = { m_config.menuAnchorPos.x, m_config.menuAnchorPos.y };
     outJson["MenuAlign"] = static_cast<int>(m_config.menuAlign);
@@ -1083,6 +1174,7 @@ void TitleMenuComponent::Serialize(nlohmann::json& outJson) const
     outJson["SelectedColor"] = { m_config.selectedColor.x, m_config.selectedColor.y, m_config.selectedColor.z, m_config.selectedColor.w };
 
     outJson["OptionsHeaderText"] = m_config.optionsHeaderText;
+    outJson["OptionsHeaderFontPath"] = m_config.optionsHeaderFontPath;
     outJson["OptionsHeaderPos"] = { m_config.optionsHeaderPos.x, m_config.optionsHeaderPos.y };
     outJson["OptionsHeaderFontSize"] = m_config.optionsHeaderFontSize;
     outJson["OptionsHeaderAlign"] = static_cast<int>(m_config.optionsHeaderAlign);
@@ -1091,8 +1183,11 @@ void TitleMenuComponent::Serialize(nlohmann::json& outJson) const
         m_config.optionsHeaderColor.z, m_config.optionsHeaderColor.w
     };
     outJson["OptionLabels"] = { m_config.optionLabels[0], m_config.optionLabels[1], m_config.optionLabels[2] };
+    outJson["OptionsLabelFontPath"] = m_config.optionsLabelFontPath;
+    outJson["OptionsValueFontPath"] = m_config.optionsValueFontPath;
     outJson["OptionsAnchorPos"] = { m_config.optionsAnchorPos.x, m_config.optionsAnchorPos.y };
     outJson["OptionsItemFontSize"] = m_config.optionsItemFontSize;
+    outJson["OptionsValueFontSize"] = m_config.optionsValueFontSize;
     outJson["OptionsLabelAlign"] = static_cast<int>(m_config.optionsLabelAlign);
     outJson["OptionsRowSpacing"] = m_config.optionsRowSpacing;
 
@@ -1186,6 +1281,7 @@ void TitleMenuComponent::Deserialize(const nlohmann::json& inJson)
     readFloat4("FadeColor", m_config.fadeColor);
 
     m_config.pressStartText = inJson.value("PressStartText", m_config.pressStartText);
+    m_config.pressStartFontPath = inJson.value("PressStartFontPath", m_config.pressStartFontPath);
     readFloat2("PressStartPos", m_config.pressStartPos);
     if (inJson.contains("PressStartFontSize"))
     {
@@ -1209,6 +1305,13 @@ void TitleMenuComponent::Deserialize(const nlohmann::json& inJson)
             m_config.menuLabels[i] = inJson["MenuLabels"][i].get<std::string>();
         }
     }
+    if (inJson.contains("MenuItemFontPaths") && inJson["MenuItemFontPaths"].is_array() && inJson["MenuItemFontPaths"].size() == kMenuCount)
+    {
+        for (std::size_t i{ 0 }; i < kMenuCount; ++i)
+        {
+            m_config.menuItemFontPaths[i] = inJson["MenuItemFontPaths"][i].get<std::string>();
+        }
+    }
     if (inJson.contains("MenuItemFontSizes") && inJson["MenuItemFontSizes"].is_array() && inJson["MenuItemFontSizes"].size() == kMenuCount)
     {
         for (std::size_t i{ 0 }; i < kMenuCount; ++i)
@@ -1229,6 +1332,7 @@ void TitleMenuComponent::Deserialize(const nlohmann::json& inJson)
     readFloat4("SelectedColor", m_config.selectedColor);
 
     m_config.optionsHeaderText = inJson.value("OptionsHeaderText", m_config.optionsHeaderText);
+    m_config.optionsHeaderFontPath = inJson.value("OptionsHeaderFontPath", m_config.optionsHeaderFontPath);
     readFloat2("OptionsHeaderPos", m_config.optionsHeaderPos);
     m_config.optionsHeaderFontSize = inJson.value("OptionsHeaderFontSize", m_config.optionsHeaderFontSize);
     m_config.optionsHeaderAlign = readAlign("OptionsHeaderAlign", m_config.optionsHeaderAlign);
@@ -1241,8 +1345,11 @@ void TitleMenuComponent::Deserialize(const nlohmann::json& inJson)
             m_config.optionLabels[i] = inJson["OptionLabels"][i].get<std::string>();
         }
     }
+    m_config.optionsLabelFontPath = inJson.value("OptionsLabelFontPath", m_config.optionsLabelFontPath);
+    m_config.optionsValueFontPath = inJson.value("OptionsValueFontPath", m_config.optionsValueFontPath);
     readFloat2("OptionsAnchorPos", m_config.optionsAnchorPos);
     m_config.optionsItemFontSize = inJson.value("OptionsItemFontSize", m_config.optionsItemFontSize);
+    m_config.optionsValueFontSize = inJson.value("OptionsValueFontSize", m_config.optionsItemFontSize);
     m_config.optionsLabelAlign = readAlign("OptionsLabelAlign", m_config.optionsLabelAlign);
     m_config.optionsRowSpacing = inJson.value("OptionsRowSpacing", m_config.optionsRowSpacing);
 
@@ -1281,7 +1388,7 @@ void TitleMenuComponent::Deserialize(const nlohmann::json& inJson)
 
     if (m_isInitialized)
     {
-        ReloadFont();
+        ReloadFonts();
         ReloadSliderSprites();
     }
     ResetSequence(false);
