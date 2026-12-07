@@ -1,0 +1,250 @@
+{
+    "EnvironmentIllumination": {
+        "GroundColor": [
+            0.4048045873641968,
+            0.4790390729904175,
+            0.29743754863739014
+        ],
+        "GroundIntensity": 0.49839848279953003,
+        "SkyColor": [
+            0.41871875524520874,
+            0.6983984708786011,
+            0.9477578401565552
+        ],
+        "SkyIntensity": 0.846796989440918,
+        "SkyboxPaths": [
+            "",
+            "",
+            "",
+            "",
+            "",
+            ""
+        ]
+    },
+    "SceneObjects": [
+        {
+            "Children": [
+                {
+                    "Children": [],
+                    "Components": [
+                        {
+                            "Type": "UIImageComponent",
+                            "anchor": 9,
+                            "color": [
+                                1.0,
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
+                            "offsetPx": [
+                                0.0,
+                                0.0
+                            ],
+                            "pivot": [
+                                0.5,
+                                0.5
+                            ],
+                            "preserveAspect": true,
+                            "rotationDeg": 0.0,
+                            "sizePx": [
+                                1920.0,
+                                1080.0
+                            ],
+                            "sortOrder": -100,
+                            "texturePath": "Data/Sprite/Scene Loading/SPR_LOADING_BACKGROUND.png",
+                            "uvRect": [
+                                0.0,
+                                0.0,
+                                1.0,
+                                1.0
+                            ],
+                            "visible": true
+                        }
+                    ],
+                    "IsActive": true,
+                    "Name": "Loading_Background",
+                    "PosX": 0.0,
+                    "PosY": 0.0,
+                    "PosZ": 0.0,
+                    "RotX": -0.0,
+                    "RotY": 0.0,
+                    "RotZ": -0.0,
+                    "ScaleX": 1.0,
+                    "ScaleY": 1.0,
+                    "ScaleZ": 1.0
+                }
+            ],
+            "Components": [],
+            "IsActive": true,
+            "Name": "Sprite",
+            "PosX": 0.0,
+            "PosY": 0.0,
+            "PosZ": 0.0,
+            "RotX": 0.0,
+            "RotY": 0.0,
+            "RotZ": 0.0,
+            "ScaleX": 1.0,
+            "ScaleY": 1.0,
+            "ScaleZ": 1.0
+        },
+        {
+            "Children": [],
+            "Components": [
+                {
+                    "Color": [
+                        1.0,
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "FlatUnlit": true,
+                    "Materials": [
+                        {
+                            "AlphaCutoff": 0.5,
+                            "AlphaMode": 0,
+                            "BaseColor": [
+                                1.0,
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
+                            "Emissive": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
+                            "EnableOutline": true,
+                            "IsOccludable": true,
+                            "IsOccluder": false,
+                            "Metalness": 0.4000000059604645,
+                            "Name": "Base_Material",
+                            "OccluderScale": 0.949999988079071,
+                            "OutlineColor": [
+                                0.05000000074505806,
+                                0.05000000074505806,
+                                0.05000000074505806,
+                                1.0
+                            ],
+                            "OutlineFadeEnd": 28.0,
+                            "OutlineFadeStart": 12.0,
+                            "OutlineWidth": 0.014999999664723873,
+                            "Roughness": 0.7071067094802856,
+                            "ShaderId": 0,
+                            "SubsurfaceStrength": 0.0,
+                            "TexBase": "",
+                            "TexNormal": "",
+                            "UVOffset": [
+                                0.0,
+                                0.0
+                            ],
+                            "UVProjectionMode": 0,
+                            "UVTiling": [
+                                1.0,
+                                1.0
+                            ]
+                        }
+                    ],
+                    "ModelPath": "C:\\Users\\2240823\\Documents\\School\\GameDev\\Hyperlapse 88\\Data\\Model\\Character\\PLY_ALEX.glb",
+                    "Type": "MeshComponent"
+                }
+            ],
+            "IsActive": true,
+            "Name": "Loading_Alex",
+            "PosX": -0.699999988079071,
+            "PosY": 0.20000000298023224,
+            "PosZ": -1.399999976158142,
+            "RotX": -0.0,
+            "RotY": 161.99996948242188,
+            "RotZ": 0.0,
+            "ScaleX": 1.100000023841858,
+            "ScaleY": 1.100000023841858,
+            "ScaleZ": 1.100000023841858
+        },
+        {
+            "Children": [],
+            "Components": [
+                {
+                    "BarCenterPos": [
+                        1356.0,
+                        489.0
+                    ],
+                    "BarFillColor": [
+                        1.0,
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "BarFillPadding": [
+                        0.0,
+                        0.0
+                    ],
+                    "BarFillSpritePath": "",
+                    "BarSize": [
+                        520.0,
+                        36.0
+                    ],
+                    "BarTrackColor": [
+                        0.8199999928474426,
+                        0.800000011920929,
+                        0.7799999713897705,
+                        0.8500000238418579
+                    ],
+                    "BarTrackSpritePath": "",
+                    "DefaultFontPath": "Data/Font/AerosoldierBasic-Regular.ttf",
+                    "EditorPreviewProgress": 0.23999999463558197,
+                    "FadeColor": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ],
+                    "FadeInDuration": 0.800000011920929,
+                    "FadeOutDuration": 0.6000000238418579,
+                    "LabelAlign": 1,
+                    "LabelColor": [
+                        1.0,
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "LabelFontPath": "",
+                    "LabelFontSize": 97.0,
+                    "LabelPos": [
+                        1346.0,
+                        588.0
+                    ],
+                    "LoadingText": "LoadinG",
+                    "MinDisplayDuration": 7.0,
+                    "NumberAlign": 1,
+                    "NumberColor": [
+                        1.0,
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "NumberFontPath": "Data/Font/Next Ups.ttf",
+                    "NumberFontSize": 34.0,
+                    "NumberPos": [
+                        1334.0,
+                        425.0
+                    ],
+                    "SortOrder": 20,
+                    "SpinSpeedDegPerSec": 90.0,
+                    "TargetModelName": "Loading_Alex",
+                    "Type": "LoadingScreenComponent"
+                }
+            ],
+            "IsActive": true,
+            "Name": "Loading_UI",
+            "PosX": 0.0,
+            "PosY": 0.0,
+            "PosZ": 0.0,
+            "RotX": -0.0,
+            "RotY": 0.0,
+            "RotZ": -0.0,
+            "ScaleX": 1.0,
+            "ScaleY": 1.0,
+            "ScaleZ": 1.0
+        }
+    ]
+}

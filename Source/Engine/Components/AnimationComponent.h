@@ -188,6 +188,11 @@ public:
     void SetPlaybackSpeed(float speed) noexcept { m_playbackSpeed = speed; }
     [[nodiscard]] float GetPlaybackSpeed() const noexcept { return m_playbackSpeed; }
 
+    // Rest / Bind Pose control for models without animation clips
+    void ResetToRestPose() noexcept;
+    void SetForceRestPose(bool force) noexcept;
+    [[nodiscard]] bool IsForceRestPose() const noexcept { return m_forceRestPose; }
+
     // Temporal frame suspension (Hit-stop impact freeze)
     void ApplyHitStop(float duration) noexcept { m_hitStopTimer = (std::max)(m_hitStopTimer, duration); }
     [[nodiscard]] bool IsHitStopped() const noexcept { return m_hitStopTimer > 0.0f; }
@@ -247,6 +252,7 @@ private:
 
     bool m_editorPreview{ false };
     bool m_previewPaused{ false };
+    bool m_forceRestPose{ false };
     int m_isolatedNodeIndex{ -1 };
 
     float m_playbackSpeed{ 1.0f };

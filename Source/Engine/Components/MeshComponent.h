@@ -1,8 +1,11 @@
 #pragma once
 
+#include <d3d11.h>
 #include <DirectXMath.h>
 #include <memory>
 #include <string>
+#include <vector>
+#include <wrl/client.h>
 #include "System/ModelRenderer.h" 
 #include "GameObject.h"
 #include "IComponent.h"
@@ -41,12 +44,18 @@ public:
     [[nodiscard]] const std::vector<Material>& GetMaterials() const noexcept { return m_materials; }
     [[nodiscard]] std::vector<Material>& GetMaterials() noexcept { return m_materials; }
 
+    void SetFlatUnlit(bool enabled) noexcept { m_flatUnlit = enabled; }
+    [[nodiscard]] bool IsFlatUnlit() const noexcept { return m_flatUnlit; }
+
 private:
     std::shared_ptr<Model>  m_model{};
     std::string             m_modelPath{ "None" }; // Tracks the loaded asset path
     std::vector<Material>   m_materials{};        // Per-instance material overrides
+    std::vector<Material>   m_flatMaterials{};    // Scratch overrides for flat rendering
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_flatWhiteSRV{};
 
     DirectX::XMFLOAT4       m_color{ 1.0f, 1.0f, 1.0f, 1.0f };
+    bool                    m_flatUnlit{ false };
 
     DirectX::XMFLOAT4X4     m_previousWorldMatrix{};
     bool                    m_hasPreviousWorldMatrix{ false }; // first frame after spawn has no valid history yet

@@ -12,6 +12,7 @@
 #include "EditorManager.h"
 #include "Framework.h"
 #include "SceneGame.h"
+#include "SceneLoading.h"
 #include "ScreenFadeSystem.h"
 #include "TitleMenuComponent.h"
 #include "UI2DBatcher.h"
@@ -630,7 +631,7 @@ void TitleMenuComponent::ExecuteSelectedMenuItem() noexcept
             m_config.fadeOutDuration,
             m_config.fadeInDuration,
             m_config.fadeColor,
-            []() { return std::make_unique<SceneGame>(); }
+            []() { return std::make_unique<SceneLoading>(); }
         );
         break;
 

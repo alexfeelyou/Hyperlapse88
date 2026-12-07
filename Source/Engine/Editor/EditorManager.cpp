@@ -9,6 +9,7 @@
 #include "LightComponent.h"
 #include "RespawnPointComponent.h"
 #include "RespawnTriggerComponent.h"
+#include "SceneLoading.h"
 #include "StaticMeshColliderComponent.h"
 #include "TitleMenuComponent.h"
 #include "UIImageComponent.h"
@@ -1134,6 +1135,12 @@ void EditorManager::DrawMenuBar(Scene* currentScene) noexcept
                 ClearSelection();
                 ClearUndoHistory();
                 Framework::Instance()->ChangeScene([]() { return std::make_unique<SceneTitle>(); });
+            }
+            if (ImGui::MenuItem("Loading"))
+            {
+                ClearSelection();
+                ClearUndoHistory();
+                Framework::Instance()->ChangeScene([]() { return std::make_unique<SceneLoading>(); });
             }
             if (ImGui::MenuItem("Game"))
             {

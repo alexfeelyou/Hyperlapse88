@@ -241,7 +241,24 @@ void AnimationComponent::SetModel(std::shared_ptr<Model> model) noexcept
     m_cursorsA.assign(nodeCount, Model::TrackCursors{});
     m_cursorsB.assign(nodeCount, Model::TrackCursors{});
 
+    ResetToRestPose();
+    m_previousNodeGlobals = m_currentNodeGlobals;
+    m_hasPreviousGlobals = true;
+}
+
+void AnimationComponent::ResetToRestPose() noexcept
+{
+    if (!m_model) return;
+
     const auto& nodes{ m_model->GetNodes() };
+    const std::size_t nodeCount{ nodes.size() };
+
+    if (m_currentLocalPoses.size() != nodeCount) m_currentLocalPoses.resize(nodeCount);
+    if (m_snapshotPoses.size() != nodeCount) m_snapshotPoses.resize(nodeCount);
+    if (m_blendedLocalPoses.size() != nodeCount) m_blendedLocalPoses.resize(nodeCount);
+    if (m_currentNodeGlobals.size() != nodeCount) m_currentNodeGlobals.resize(nodeCount);
+    if (m_previousNodeGlobals.size() != nodeCount) m_previousNodeGlobals.resize(nodeCount);
+
     for (std::size_t i{ 0 }; i < nodeCount; ++i)
     {
         m_currentLocalPoses[i].position = nodes[i].position;
@@ -249,13 +266,25 @@ void AnimationComponent::SetModel(std::shared_ptr<Model> model) noexcept
         m_currentLocalPoses[i].scale = nodes[i].scale;
         m_snapshotPoses[i] = m_currentLocalPoses[i];
         m_blendedLocalPoses[i] = m_currentLocalPoses[i];
-        m_scratchpad.bufferA[i] = m_currentLocalPoses[i];
-        m_scratchpad.bufferB[i] = m_currentLocalPoses[i];
+        if (i < m_scratchpad.bufferA.size()) m_scratchpad.bufferA[i] = m_currentLocalPoses[i];
+        if (i < m_scratchpad.bufferB.size()) m_scratchpad.bufferB[i] = m_currentLocalPoses[i];
     }
 
+    m_isBlending = false;
+    m_blendTimer = 0.0f;
+    m_currentTimer = 0.0f;
+    m_currentPhase = 0.0f;
+
     ComputeGlobalTransforms();
-    m_previousNodeGlobals = m_currentNodeGlobals;
-    m_hasPreviousGlobals = true;
+}
+
+void AnimationComponent::SetForceRestPose(bool force) noexcept
+{
+    m_forceRestPose = force;
+    if (m_forceRestPose)
+    {
+        ResetToRestPose();
+    }
 }
 
 void AnimationComponent::PlayState(const std::size_t stateIndex, bool forceRestart, int forceNodeIndex) noexcept
@@ -272,7 +301,7 @@ void AnimationComponent::PlayState(const std::size_t stateIndex, bool forceResta
 
     const AnimationState& targetState{ m_states[m_currentStateIndex] };
 
-    // EVALUATE WHICH NODE WE ARE ENTERING FIRST 
+	// Evaluate which node to enter based on the state type and blackboard parameters
     std::size_t entryNode = 0;
     if (!targetState.nodes.empty())
     {
@@ -447,7 +476,6 @@ void AnimationComponent::StopPreview() noexcept
 void AnimationComponent::Update(const float dt)
 {
     m_eventQueue.clear();
-
     if (!m_model) return;
 
     if (m_hasPreviousGlobals)
@@ -455,7 +483,16 @@ void AnimationComponent::Update(const float dt)
         m_previousNodeGlobals = m_currentNodeGlobals;
     }
 
-    if (m_states.empty() || m_currentStateIndex >= m_states.size()) return;
+    if (m_forceRestPose || m_states.empty() || m_currentStateIndex >= m_states.size() || m_model->GetAnimations().empty())
+    {
+        ResetToRestPose();
+        if (!m_hasPreviousGlobals)
+        {
+            m_previousNodeGlobals = m_currentNodeGlobals;
+            m_hasPreviousGlobals = true;
+        }
+        return;
+    }
 
     float evalDt{ dt };
     // Process local actor hit-stop (freezes skeletal playback and event queueing)
@@ -871,6 +908,18 @@ void AnimationComponent::DrawInspector()
         return;
     }
 
+    if (ImGui::Checkbox("Force Rest Pose (Bind Pose)", &m_forceRestPose))
+    {
+        if (m_forceRestPose) ResetToRestPose();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Snap Rest Pose"))
+    {
+        ResetToRestPose();
+    }
+
+    ImGui::Separator();
+
     if (!m_states.empty() && m_currentStateIndex < m_states.size())
     {
         ImGui::Text("Active State: %s", m_states[m_currentStateIndex].name.c_str());
@@ -889,7 +938,7 @@ void AnimationComponent::DrawInspector()
     }
     else
     {
-        ImGui::TextDisabled("No active state.");
+        ImGui::TextDisabled("No active state (using Rest Pose).");
     }
 
     ImGui::Spacing();
@@ -908,6 +957,7 @@ void AnimationComponent::DrawInspector()
 
 void AnimationComponent::Serialize(nlohmann::json& j) const
 {
+    j["ForceRestPose"] = m_forceRestPose;
     nlohmann::json statesArray = nlohmann::json::array();
     for (const auto& state : m_states)
     {
@@ -986,6 +1036,8 @@ void AnimationComponent::Serialize(nlohmann::json& j) const
 
 void AnimationComponent::Deserialize(const nlohmann::json& j)
 {
+    m_forceRestPose = j.value("ForceRestPose", false);
+    if (m_forceRestPose) ResetToRestPose();
     m_states.clear();
     if (!j.contains("States")) return;
 

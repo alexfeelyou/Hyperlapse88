@@ -161,6 +161,7 @@
     <ClInclude Include="Source\Engine\Components\ComponentRegistry.h" />
     <ClInclude Include="Source\Engine\Components\HealthComponent.h" />
     <ClInclude Include="Source\Engine\Components\LightComponent.h" />
+    <ClInclude Include="Source\Engine\Components\LoadingScreenComponent.h" />
     <ClInclude Include="Source\Engine\Components\MeleeHitboxComponent.h" />
     <ClInclude Include="Source\Engine\Components\MeshComponent.h" />
     <ClInclude Include="Source\Engine\Components\OrbitCameraDriverComponent.h" />
@@ -205,6 +206,7 @@
     <ClInclude Include="Source\Game\Entities\Weapon.h" />
     <ClInclude Include="Source\Game\Scenes\Scene.h" />
     <ClInclude Include="Source\Game\Scenes\SceneGame.h" />
+    <ClInclude Include="Source\Game\Scenes\SceneLoading.h" />
     <ClInclude Include="Source\Game\Scenes\SceneTitle.h" />
     <ClInclude Include="Source\Game\States\PlayerState.h" />
     <ClInclude Include="Source\Game\States\PlayerStates.h" />
@@ -280,6 +282,7 @@
     <ClCompile Include="Source\Engine\Components\CombatDirectorComponent.cpp" />
     <ClCompile Include="Source\Engine\Components\HealthComponent.cpp" />
     <ClCompile Include="Source\Engine\Components\LightComponent.cpp" />
+    <ClCompile Include="Source\Engine\Components\LoadingScreenComponent.cpp" />
     <ClCompile Include="Source\Engine\Components\MeleeHitboxComponent.cpp" />
     <ClCompile Include="Source\Engine\Components\MeshComponent.cpp" />
     <ClCompile Include="Source\Engine\Components\OrbitCameraDriverComponent.cpp" />
@@ -318,6 +321,7 @@
     <ClCompile Include="Source\Game\Entities\ItemManager.cpp" />
     <ClCompile Include="Source\Game\Entities\Weapon.cpp" />
     <ClCompile Include="Source\Game\Scenes\SceneGame.cpp" />
+    <ClCompile Include="Source\Game\Scenes\SceneLoading.cpp" />
     <ClCompile Include="Source\Game\Scenes\SceneTitle.cpp" />
     <ClCompile Include="Source\Game\States\PlayerStates.cpp" />
     <ClCompile Include="Source\System\AssetManager.cpp" />
