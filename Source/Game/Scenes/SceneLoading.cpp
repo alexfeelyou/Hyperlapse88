@@ -18,6 +18,45 @@
 
 using namespace DirectX;
 
+namespace
+{
+    // Dispatches UI components in two LDR passes so background sprites (sortOrder < 0)
+    // render behind the 3D character without HDR tonemap/bloom distortion, while foreground HUD
+    // (sortOrder >= 0) renders cleanly over both.
+    void RenderSceneUIPass(
+        GameObject* node,
+        ID3D11DeviceContext* dc,
+        float screenW,
+        float screenH,
+        bool backgroundPass)
+    {
+        if (!node || !node->IsActive()) return;
+
+        for (const auto& comp : node->GetComponents())
+        {
+            if (!comp) continue;
+
+            if (auto* const img{ dynamic_cast<UIImageComponent*>(comp.get()) })
+            {
+                const bool isBackgroundLayer{ img->GetSortOrder() < 0 };
+                if (isBackgroundLayer == backgroundPass)
+                {
+                    img->RenderUI(dc, screenW, screenH);
+                }
+            }
+            else if (!backgroundPass)
+            {
+                comp->RenderUI(dc, screenW, screenH);
+            }
+        }
+
+        for (const auto& child : node->GetChildren())
+        {
+            RenderSceneUIPass(child.get(), dc, screenW, screenH, backgroundPass);
+        }
+    }
+}
+
 SceneLoading::SceneLoading()
 {
     float screenW{ Config::DEFAULT_SCREEN_W };
@@ -183,59 +222,39 @@ void SceneLoading::Render(float dt, Camera* camera)
         screenH = static_cast<float>(window->GetHeight());
     }
 
-    static std::uint32_t s_taaFrameIndex{ 0 };
-    if (targetCam && m_postProcess)
+    // Capture the active LDR sRGB render target & depth buffer before any post-process pass runs
+    ID3D11RenderTargetView* ldrRTV{ nullptr };
+    ID3D11DepthStencilView* ldrDSV{ nullptr };
+    dc->OMGetRenderTargets(1, &ldrRTV, &ldrDSV);
+
+    if (ldrRTV)
     {
-        targetCam->SetJitterEnabled(m_postProcess->IsEnabled() && m_postProcess->GetTemporalAA().IsEnabled());
-        targetCam->AdvanceJitter(++s_taaFrameIndex, screenW, screenH);
+        constexpr float clearColor[4]{ 0.85f, 0.85f, 0.85f, 1.0f };
+        dc->ClearRenderTargetView(ldrRTV, clearColor);
+    }
+    if (ldrDSV)
+    {
+        dc->ClearDepthStencilView(ldrDSV, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
     }
 
-    if (m_postProcess && m_postProcess->IsEnabled())
-    {
-        m_postProcess->BeginCapture();
-    }
-    else
-    {
-        ID3D11RenderTargetView* originalRTV{ nullptr };
-        ID3D11DepthStencilView* originalDSV{ nullptr };
-        dc->OMGetRenderTargets(1, &originalRTV, &originalDSV);
-        if (originalRTV)
-        {
-            constexpr float clearColor[4]{ 0.85f, 0.85f, 0.85f, 1.0f };
-            dc->ClearRenderTargetView(originalRTV, clearColor);
-            originalRTV->Release();
-        }
-        if (originalDSV)
-        {
-            dc->ClearDepthStencilView(originalDSV, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
-            originalDSV->Release();
-        }
-    }
+    // Restore LDR RTV + DSV directly so all 2D sprites, flat 3D character, and HUD render
+    dc->OMSetRenderTargets(1, &ldrRTV, ldrDSV);
 
-    // Queue all 2D UI commands and flush background layers (sortOrder < 0) behind the 3D character
+    // Background 2D Sprites (sortOrder < 0, e.g. Loading_Background at -100)
     if (m_sceneRoot)
     {
-        m_sceneRoot->RenderUI(dc, screenW, screenH);
+        RenderSceneUIPass(m_sceneRoot.get(), dc, screenW, screenH, true);
     }
     Engine::Graphics::UI2DBatcher::Instance().FlushUpTo(dc, screenW, screenH, -1);
 
-    // Clear depth only so the 3D turntable character renders cleanly over the 2D background sprite
+    // Re-bind LDR RTV + DSV after UI2DBatcher and clear depth only so 3D geometry draws over the 2D background
+    dc->OMSetRenderTargets(1, &ldrRTV, ldrDSV);
+    if (ldrDSV)
     {
-        ID3D11RenderTargetView* boundRTV{ nullptr };
-        ID3D11DepthStencilView* boundDSV{ nullptr };
-        dc->OMGetRenderTargets(1, &boundRTV, &boundDSV);
-        if (boundDSV)
-        {
-            dc->ClearDepthStencilView(boundDSV, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
-            boundDSV->Release();
-        }
-        if (boundRTV)
-        {
-            boundRTV->Release();
-        }
+        dc->ClearDepthStencilView(ldrDSV, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
     }
 
-    // Pass 2: 3D Flat-Shaded Character Turntable
+    // 3D Flat-Shaded Character Turntable
     dc->OMSetBlendState(rs->GetBlendState(BlendState::Opaque), nullptr, 0xFFFFFFFF);
     dc->OMSetDepthStencilState(rs->GetDepthStencilState(DepthState::TestAndWrite), 0);
     dc->RSSetState(rs->GetRasterizerState(RasterizerState::SolidCullBack));
@@ -259,15 +278,16 @@ void SceneLoading::Render(float dt, Camera* camera)
         VirtualCameraComponent::FlushGizmos(dc, targetCam);
     }
 
-    // Post-Process Resolve (HDR -> LDR sRGB)
-    if (m_postProcess && m_postProcess->IsEnabled())
+    // Foreground 2D UI (sortOrder >= 0: Loading Bar, Number, Loading text) & Screen Fade
+    if (m_sceneRoot)
     {
-        m_postProcess->EndCapture(dt);
+        RenderSceneUIPass(m_sceneRoot.get(), dc, screenW, screenH, false);
     }
-
-    // Foreground 2D UI (sortOrder >= 0: Loading Bar, Number, "LOADING" text) & Screen Fade
     Engine::Graphics::UI2DBatcher::Instance().Flush(dc, screenW, screenH);
     ScreenFadeSystem::Instance().Render(dc, screenW, screenH);
+
+    if (ldrRTV) ldrRTV->Release();
+    if (ldrDSV) ldrDSV->Release();
 
     if (targetCam)
     {
