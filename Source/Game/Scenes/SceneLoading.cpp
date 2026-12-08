@@ -1,5 +1,7 @@
 #include <DirectXMath.h>
 #include <filesystem>
+#include <utility>
+#include "System/AssetManager.h"
 #include "System/AudioManager.h"
 #include "System/Graphics.h"
 #include "System/PhysicsManager.h"
@@ -55,6 +57,53 @@ namespace
             RenderSceneUIPass(child.get(), dc, screenW, screenH, backgroundPass);
         }
     }
+
+    [[nodiscard]] LoadingScreenComponent* FindLoadingScreenComponentRecursive(GameObject* node) noexcept
+    {
+        if (!node) return nullptr;
+
+        if (auto* const comp{ node->GetComponent<LoadingScreenComponent>() })
+        {
+            return comp;
+        }
+
+        for (const auto& child : node->GetChildren())
+        {
+            if (auto* const found{ FindLoadingScreenComponentRecursive(child.get()) })
+            {
+                return found;
+            }
+        }
+        return nullptr;
+    }
+
+    bool s_hasPendingTransition{ false };
+    SceneLoading::TransitionRequest s_pendingTransition{};
+}
+
+void SceneLoading::SetNextTransition(TransitionRequest request) noexcept
+{
+    s_pendingTransition = std::move(request);
+    s_hasPendingTransition = true;
+}
+
+void SceneLoading::ClearPendingTransition() noexcept
+{
+    s_hasPendingTransition = false;
+    s_pendingTransition = TransitionRequest{};
+}
+
+bool SceneLoading::ConsumeNextTransition(TransitionRequest& outRequest) noexcept
+{
+    if (!s_hasPendingTransition)
+    {
+        return false;
+    }
+
+    outRequest = std::move(s_pendingTransition);
+    s_hasPendingTransition = false;
+    s_pendingTransition = TransitionRequest{};
+    return true;
 }
 
 SceneLoading::SceneLoading()
@@ -108,11 +157,40 @@ SceneLoading::SceneLoading()
     else
     {
         camCtrl.SetEnabled(false);
+
+        TransitionRequest pendingRequest{};
+        const bool hasOverride{ ConsumeNextTransition(pendingRequest) };
+
+        // Previous scene is already destroyed by Framework::Update; evict unreferenced VRAM/RAM assets
+        // while keeping shared assets (e.g., turntable character mesh) resident.
+        if (!hasOverride || pendingRequest.unloadUnusedBeforePrewarm)
+        {
+            Engine::System::AssetManager::Instance().UnloadUnusedAssets();
+        }
+
+        if (hasOverride)
+        {
+            if (auto* const loadingComp{ FindLoadingScreenComponentRecursive(m_sceneRoot.get()) })
+            {
+                const auto mappedTarget{
+                    (pendingRequest.target == TargetScene::title)
+                        ? LoadingScreenComponent::TargetScene::title
+                        : LoadingScreenComponent::TargetScene::game
+                };
+                loadingComp->ApplyTransitionOverride(
+                    mappedTarget,
+                    pendingRequest.sceneJsonPath,
+                    pendingRequest.minDisplayDurationOverride
+                );
+            }
+        }
     }
 }
 
 SceneLoading::~SceneLoading()
 {
+    ClearPendingTransition();
+
     if (EditorManager::Instance().GetEditorMode() == EditorMode::Edit)
     {
         EditorManager::Instance().SaveUserPreferences(this, m_mainCamera.get());
@@ -160,6 +238,7 @@ void SceneLoading::Update(float elapsedTime)
         {
             EditorManager::Instance().ClearSelection();
             ScreenFadeSystem::Instance().Cancel();
+            ClearPendingTransition();
             if (m_sceneRoot)
             {
                 m_sceneRoot->ClearChildren();

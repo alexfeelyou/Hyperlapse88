@@ -20,6 +20,7 @@
 #include "LoadingScreenComponent.h"
 #include "MeshComponent.h"
 #include "SceneGame.h"
+#include "SceneTitle.h"
 #include "ScreenFadeSystem.h"
 #include "UI2DBatcher.h"
 #include "UIResizedWindow.h"
@@ -318,10 +319,13 @@ void LoadingScreenComponent::BuildPrewarmQueue()
         }
     }
 
-    // Ensure SceneGame core boot assets are pre-warmed even if not serialized in SceneObjects
-    enqueueUnique(PrewarmTaskType::texture, "Data/Sprite/Scene Game/Black.png");
-    enqueueUnique(PrewarmTaskType::effect, "Data/Effect/Hit.efk");
-    enqueueUnique(PrewarmTaskType::audio, "Data/Sound/BGM_Game.wav");
+    // Ensure SceneGame core boot assets are pre-warmed only when targeting SceneGame
+    if (m_config.targetScene == TargetScene::game)
+    {
+        enqueueUnique(PrewarmTaskType::texture, "Data/Sprite/Scene Game/Black.png");
+        enqueueUnique(PrewarmTaskType::effect, "Data/Effect/Hit.efk");
+        enqueueUnique(PrewarmTaskType::audio, "Data/Sound/BGM_Game.wav");
+    }
 }
 
 void LoadingScreenComponent::StepPrewarmQueue()
@@ -392,15 +396,18 @@ void LoadingScreenComponent::Update(float dt)
         return;
     }
 
+    // Clamp post-teardown frame spikes
+    const float safeDt{ std::clamp(dt, 0.0f, 0.05f) };
+
     // Rotate the 3D character continuously around Y (360-degree turntable)
     if (auto* const target{ ResolveSpinTarget() })
     {
-        float nextYaw{ std::fmod(target->transform.rotation.y + (m_config.spinSpeedDegPerSec * dt), 360.0f) };
+        float nextYaw{ std::fmod(target->transform.rotation.y + (m_config.spinSpeedDegPerSec * safeDt), 360.0f) };
         if (nextYaw < 0.0f) nextYaw += 360.0f;
         target->transform.rotation.y = nextYaw;
     }
 
-    // Execute pre-warming of SceneGame models, textures, VFX, and audio
+    // Execute pre-warming of target scene models, textures, VFX, and audio
     StepPrewarmQueue();
 
     const bool isPrewarmComplete{ m_isPrewarmQueueBuilt && (m_nextTaskIndex >= m_prewarmQueue.size()) };
@@ -410,13 +417,13 @@ void LoadingScreenComponent::Update(float dt)
             : (static_cast<float>(m_nextTaskIndex) / static_cast<float>(m_prewarmQueue.size()))
     };
 
-    m_elapsedTimer += dt;
-    const float minDur{ (std::max)(0.1f, m_config.minDisplayDuration) };
+    m_elapsedTimer += safeDt;
+    const float minDur{ GetActiveMinDisplayDuration() };
     const float timerRatio{ std::clamp(m_elapsedTimer / minDur, 0.0f, 1.0f) };
 
     // Progress never outruns real asset pre-warming or minimum showcase duration
     const float gatedTarget{ (std::min)(realRatio, timerRatio) };
-    const float smoothAlpha{ 1.0f - std::exp(-14.0f * dt) };
+    const float smoothAlpha{ 1.0f - std::exp(-14.0f * safeDt) };
     m_displayedProgress += (gatedTarget - m_displayedProgress) * smoothAlpha;
     m_displayedProgress = std::clamp(m_displayedProgress, 0.0f, gatedTarget);
 
@@ -434,11 +441,19 @@ void LoadingScreenComponent::Update(float dt)
         m_hasTriggeredTransition = true;
         m_displayedProgress = 1.0f;
 
+        const TargetScene destination{ m_config.targetScene };
         ScreenFadeSystem::Instance().TransitionToScene(
             m_config.fadeOutDuration,
             m_config.fadeInDuration,
             m_config.fadeColor,
-            []() { return std::make_unique<SceneGame>(); }
+            [destination]() -> std::unique_ptr<Scene>
+            {
+                if (destination == TargetScene::title)
+                {
+                    return std::make_unique<SceneTitle>();
+                }
+                return std::make_unique<SceneGame>();
+            }
         );
     }
 }
@@ -544,10 +559,20 @@ void LoadingScreenComponent::DrawInspector()
 
     ImGui::Separator();
     ImGui::TextDisabled("SCENE PRE-WARM & TRANSITION TIMING");
+    {
+        static constexpr const char* kTargetSceneNames[]{ "Game", "Title" };
+        int targetIdx{ static_cast<int>(m_config.targetScene) };
+        if (ImGui::Combo("Target Scene", &targetIdx, kTargetSceneNames, IM_ARRAYSIZE(kTargetSceneNames)))
+        {
+            m_config.targetScene = static_cast<TargetScene>(targetIdx);
+        }
+    }
     InputStdString("Target Scene JSON", m_config.targetScenePath);
     ImGui::DragFloat("Frame Budget (ms)", &m_config.frameBudgetMs, 0.25f, 1.0f, 14.0f, "%.2f ms");
-    ImGui::Text("Pre-Warm Status: %zu / %zu assets", m_nextTaskIndex, m_prewarmQueue.size());
+    ImGui::Text("Pre-Warm Status: %zu / %zu assets (%.2f / %.2f s)",
+        m_nextTaskIndex, m_prewarmQueue.size(), m_elapsedTimer, GetActiveMinDisplayDuration());
     ImGui::DragFloat("Min Display Duration (s)", &m_config.minDisplayDuration, 0.05f, 0.2f, 15.0f);
+    ImGui::DragFloat("Return to Title Duration (s)", &m_config.returnToTitleMinDuration, 0.05f, 0.2f, 15.0f);
     ImGui::DragFloat("Fade Out Duration (s)", &m_config.fadeOutDuration, 0.05f, 0.0f, 5.0f);
     ImGui::DragFloat("Fade In Duration (s)", &m_config.fadeInDuration, 0.05f, 0.0f, 5.0f);
     ImGui::ColorEdit4("Fade Color", &m_config.fadeColor.x);
@@ -610,9 +635,11 @@ void LoadingScreenComponent::Serialize(nlohmann::json& outJson) const
     outJson["SortOrder"] = m_config.sortOrder;
     outJson["TargetModelName"] = m_config.targetModelName;
     outJson["SpinSpeedDegPerSec"] = m_config.spinSpeedDegPerSec;
+    outJson["TargetScene"] = static_cast<int>(m_config.targetScene);
     outJson["TargetScenePath"] = m_config.targetScenePath;
     outJson["FrameBudgetMs"] = m_config.frameBudgetMs;
     outJson["MinDisplayDuration"] = m_config.minDisplayDuration;
+    outJson["ReturnToTitleMinDuration"] = m_config.returnToTitleMinDuration;
     outJson["FadeOutDuration"] = m_config.fadeOutDuration;
     outJson["FadeInDuration"] = m_config.fadeInDuration;
     outJson["FadeColor"] = { m_config.fadeColor.x, m_config.fadeColor.y, m_config.fadeColor.z, m_config.fadeColor.w };
@@ -672,9 +699,14 @@ void LoadingScreenComponent::Deserialize(const nlohmann::json& inJson)
     m_config.sortOrder = inJson.value("SortOrder", m_config.sortOrder);
     m_config.targetModelName = inJson.value("TargetModelName", m_config.targetModelName);
     m_config.spinSpeedDegPerSec = inJson.value("SpinSpeedDegPerSec", m_config.spinSpeedDegPerSec);
+    {
+        const int rawTarget{ std::clamp(inJson.value("TargetScene", static_cast<int>(m_config.targetScene)), 0, 1) };
+        m_config.targetScene = static_cast<TargetScene>(rawTarget);
+    }
     m_config.targetScenePath = inJson.value("TargetScenePath", m_config.targetScenePath);
     m_config.frameBudgetMs = inJson.value("FrameBudgetMs", m_config.frameBudgetMs);
     m_config.minDisplayDuration = inJson.value("MinDisplayDuration", m_config.minDisplayDuration);
+    m_config.returnToTitleMinDuration = inJson.value("ReturnToTitleMinDuration", m_config.minDisplayDuration);
     m_config.fadeOutDuration = inJson.value("FadeOutDuration", m_config.fadeOutDuration);
     m_config.fadeInDuration = inJson.value("FadeInDuration", m_config.fadeInDuration);
     readFloat4("FadeColor", m_config.fadeColor);
@@ -714,4 +746,43 @@ void LoadingScreenComponent::Deserialize(const nlohmann::json& inJson)
         ReloadFonts();
         ReloadBarSprites();
     }
+}
+
+float LoadingScreenComponent::GetActiveMinDisplayDuration() const noexcept
+{
+    const float configuredDuration{
+        (m_config.targetScene == TargetScene::title)
+            ? m_config.returnToTitleMinDuration
+            : m_config.minDisplayDuration
+    };
+    return (std::max)(0.1f, configuredDuration);
+}
+
+void LoadingScreenComponent::ApplyTransitionOverride(
+    TargetScene target,
+    std::string_view scenePath,
+    std::optional<float> minDurationOverride) noexcept
+{
+    m_config.targetScene = target;
+    m_config.targetScenePath = std::string{ scenePath };
+
+    if (minDurationOverride.has_value())
+    {
+        const float clampedDuration{ (std::max)(0.1f, *minDurationOverride) };
+        if (target == TargetScene::title)
+        {
+            m_config.returnToTitleMinDuration = clampedDuration;
+        }
+        else
+        {
+            m_config.minDisplayDuration = clampedDuration;
+        }
+    }
+
+    m_prewarmQueue.clear();
+    m_nextTaskIndex = 0;
+    m_isPrewarmQueueBuilt = false;
+    m_elapsedTimer = 0.0f;
+    m_displayedProgress = 0.0f;
+    m_hasTriggeredTransition = false;
 }

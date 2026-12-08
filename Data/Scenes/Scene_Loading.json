@@ -200,6 +200,7 @@
                     ],
                     "FadeInDuration": 0.800000011920929,
                     "FadeOutDuration": 0.6000000238418579,
+                    "FrameBudgetMs": 8.0,
                     "LabelAlign": 1,
                     "LabelColor": [
                         1.0,
@@ -228,9 +229,12 @@
                         1334.0,
                         425.0
                     ],
+                    "ReturnToTitleMinDuration": 4.0,
                     "SortOrder": 20,
                     "SpinSpeedDegPerSec": 90.0,
                     "TargetModelName": "Loading_Alex",
+                    "TargetScene": 0,
+                    "TargetScenePath": "Data/Scenes/Scene_Game.json",
                     "Type": "LoadingScreenComponent"
                 }
             ],

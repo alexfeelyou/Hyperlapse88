@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -22,6 +23,12 @@ public:
         right
     };
 
+    enum class TargetScene : std::uint8_t
+    {
+        game = 0,
+        title
+    };
+
     struct Config
     {
         // Layering (flushes foreground UIImageComponents <= sortOrder before drawing bar & text)
@@ -32,11 +39,13 @@ public:
         float       spinSpeedDegPerSec{ 90.0f }; // Degrees per second around Y-axis
 
         // Target Scene Pre-Warm & Frame Budget
+        TargetScene targetScene{ TargetScene::game };
         std::string targetScenePath{ "Data/Scenes/Scene_Game.json" };
         float       frameBudgetMs{ 8.0f };
 
         // Minimum Display Duration & Fade Transition
         float             minDisplayDuration{ 2.2f };
+        float             returnToTitleMinDuration{ 2.2f };
         float             fadeOutDuration{ 0.6f };
         float             fadeInDuration{ 0.8f };
         DirectX::XMFLOAT4 fadeColor{ 0.0f, 0.0f, 0.0f, 1.0f };
@@ -74,6 +83,12 @@ public:
 
     LoadingScreenComponent();
     ~LoadingScreenComponent() override = default;
+
+    // Runtime transition override used when routing through SceneLoading (e.g., Game -> Title)
+    void ApplyTransitionOverride(
+        TargetScene target,
+        std::string_view scenePath,
+        std::optional<float> minDurationOverride = std::nullopt) noexcept;
 
     void Update(float dt) override;
     void RenderUI(ID3D11DeviceContext* dc, float screenW, float screenH) override;
@@ -114,6 +129,7 @@ private:
     void StepPrewarmQueue();
     [[nodiscard]] FontTTF* ResolveFont(std::string_view overridePath) const noexcept;
     [[nodiscard]] GameObject* ResolveSpinTarget() const noexcept;
+    [[nodiscard]] float GetActiveMinDisplayDuration() const noexcept;
 
     Config m_config{};
 

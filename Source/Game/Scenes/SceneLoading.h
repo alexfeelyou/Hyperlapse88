@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <string>
 #include <string_view>
 #include "Camera.h"
 #include "PostProcessManager.h"
@@ -14,6 +16,24 @@ enum class EditorMode : std::uint8_t;
 class SceneLoading final : public Scene
 {
 public:
+    enum class TargetScene : std::uint8_t
+    {
+        game = 0,
+        title
+    };
+
+    struct TransitionRequest
+    {
+        TargetScene          target{ TargetScene::game };
+        std::string          sceneJsonPath{ "Data/Scenes/Scene_Game.json" };
+        std::optional<float> minDisplayDurationOverride{ std::nullopt };
+        bool                 unloadUnusedBeforePrewarm{ true };
+    };
+
+    // Queues a one-shot target scene override consumed by the next Play-mode SceneLoading instance
+    static void SetNextTransition(TransitionRequest request) noexcept;
+    static void ClearPendingTransition() noexcept;
+
     SceneLoading();
     ~SceneLoading() override;
 
@@ -34,6 +54,7 @@ public:
     [[nodiscard]] std::string_view GetSceneName() const noexcept override { return "Scene_Loading"; }
 
 private:
+    [[nodiscard]] static bool ConsumeNextTransition(TransitionRequest& outRequest) noexcept;
     struct Config
     {
         static constexpr float DEFAULT_SCREEN_W{ 1920.0f };

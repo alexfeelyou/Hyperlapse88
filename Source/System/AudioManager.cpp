@@ -177,7 +177,12 @@ void AudioManager::StopMusic() {
 }
 
 void AudioManager::FadeOutMusic(float duration) {
-    if (m_musicStream && !m_isFadingOut) {
+    if (!m_musicStream) return;
+    if (duration <= 0.0001f) {
+        StopMusic();
+        return;
+    }
+    if (!m_isFadingOut) {
         m_isFadingOut = true;
         m_fadeDuration = duration;
         m_fadeTimer = duration;
@@ -236,6 +241,16 @@ void AudioManager::PlayAmbientSFX(const std::string& filePath, float targetVolum
 void AudioManager::FadeOutAmbientSFX(float duration)
 {
     if (!m_ambientStream || m_ambientFadeState == -1) return;
+    if (duration <= 0.0001f)
+    {
+        m_ambientVolume = 0.0f;
+        m_ambientTargetVolume = 0.0f;
+        m_ambientFadeState = 0;
+        SDL_UnbindAudioStream(m_ambientStream);
+        SDL_DestroyAudioStream(m_ambientStream);
+        m_ambientStream = nullptr;
+        return;
+    }
 
     m_ambientTargetVolume = 0.0f;
     m_ambientFadeSpeed = m_ambientVolume / duration;

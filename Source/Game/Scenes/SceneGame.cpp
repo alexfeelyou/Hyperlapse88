@@ -4,6 +4,7 @@
 #include "System/TimeManager.h"
 #include "EditorManager.h"
 #include "SceneGame.h"
+#include "SceneLoading.h"
 #include "ScreenFadeSystem.h"
 #include "UI2DBatcher.h"
 
@@ -53,8 +54,8 @@ namespace
 
 [[nodiscard]] bool SceneGame::CheckPauseToggleTriggered() const noexcept
 {
-    // Do not allow pausing during death, respawn, or boot transitions
-    if (m_isDying || m_bootTimer > 0.0f)
+    // Do not allow pausing during death, respawn, boot, or scene exit transitions
+    if (m_isDying || m_bootTimer > 0.0f || m_isExitingToTitle || ScreenFadeSystem::Instance().IsBlockingInput())
     {
         return false;
     }
@@ -326,18 +327,12 @@ void SceneGame::Update(const float elapsedTime)
 
         if (m_isPaused)
         {
-            auto& input{ Input::Instance() };
             if (m_isExitingToTitle)
             {
-                m_exitToTitleTimer += elapsedTime;
-                const float t{ std::clamp(m_exitToTitleTimer / RESPAWN_FADE_DURATION, 0.0f, 1.0f) };
-                m_fadeAlpha = t;
-                ApplyVignetteFade(t);
-
-                if (t >= 1.0f) Framework::Instance()->ChangeScene([]() { return std::make_unique<SceneTitle>(); });
                 return;
             }
 
+            auto& input{ Input::Instance() };
             bool moveUp{ false };
             bool moveDown{ false };
 
@@ -360,12 +355,32 @@ void SceneGame::Update(const float elapsedTime)
                     m_isPaused = false;
                     m_uiPause->ResetSelection();
                 }
-                else if (m_uiPause->GetSelectedOption() == UIPause::PauseOption::Exit)
+                else if (m_uiPause->GetSelectedOption() == UIPause::PauseOption::Exit
+                    && !ScreenFadeSystem::Instance().IsBlockingInput())
                 {
+                    constexpr float kExitFadeOutDuration{ 0.6f };
+                    constexpr float kLoadingFadeInDuration{ 0.6f };
+
                     m_isExitingToTitle = true;
                     m_exitToTitleTimer = 0.0f;
-                    AudioManager::Instance().FadeOutMusic(RESPAWN_FADE_DURATION);
-                    AudioManager::Instance().FadeOutAmbientSFX(RESPAWN_FADE_DURATION);
+                    AudioManager::Instance().FadeOutMusic(kExitFadeOutDuration);
+                    AudioManager::Instance().FadeOutAmbientSFX(kExitFadeOutDuration);
+
+                    ScreenFadeSystem::Instance().TransitionToScene(
+                        kExitFadeOutDuration,
+                        kLoadingFadeInDuration,
+                        DirectX::XMFLOAT4{ 0.0f, 0.0f, 0.0f, 1.0f },
+                        []()
+                        {
+                            SceneLoading::SetNextTransition(SceneLoading::TransitionRequest{
+                                .target = SceneLoading::TargetScene::title,
+                                .sceneJsonPath = "Data/Scenes/Scene_Title.json",
+                                .minDisplayDurationOverride = std::nullopt,
+                                .unloadUnusedBeforePrewarm = true
+                                });
+                            return std::make_unique<SceneLoading>();
+                        }
+                    );
                 }
             }
             return;
