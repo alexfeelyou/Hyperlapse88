@@ -1,12 +1,21 @@
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <imgui.h>
+#include <SDL3/SDL.h>
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include "System/AssetManager.h"
+#include "System/AudioManager.h"
 #include "System/Graphics.h"
 #include "ComponentRegistry.h"
 #include "EditorManager.h"
+#include "EffectManager.h"
 #include "GameObject.h"
 #include "LoadingScreenComponent.h"
 #include "MeshComponent.h"
@@ -83,6 +92,44 @@ namespace
             }
         }
         return nullptr;
+    }
+
+    // Converts UTF-8 JSON strings into Windows CP_ACP paths
+    [[nodiscard]] std::string Utf8ToLocalPath(std::string_view utf8Str) noexcept
+    {
+        if (utf8Str.empty()) return {};
+
+        const int wSize{ MultiByteToWideChar(CP_UTF8, 0, utf8Str.data(), static_cast<int>(utf8Str.size()), nullptr, 0) };
+        if (wSize <= 0) return std::string{ utf8Str };
+
+        std::wstring wStr(static_cast<std::size_t>(wSize), L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, utf8Str.data(), static_cast<int>(utf8Str.size()), wStr.data(), wSize);
+
+        const int lSize{ WideCharToMultiByte(CP_ACP, 0, wStr.data(), wSize, nullptr, 0, nullptr, nullptr) };
+        if (lSize <= 0) return std::string{ utf8Str };
+
+        std::string localStr(static_cast<std::size_t>(lSize), '\0');
+        WideCharToMultiByte(CP_ACP, 0, wStr.data(), wSize, localStr.data(), lSize, nullptr, nullptr);
+        return localStr;
+    }
+
+    [[nodiscard]] std::string ToLowerAscii(std::string_view input)
+    {
+        std::string out(input);
+        for (char& ch : out)
+        {
+            ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        }
+        return out;
+    }
+
+    [[nodiscard]] bool HasExtensionInList(std::string_view extLower, std::initializer_list<std::string_view> candidates) noexcept
+    {
+        for (const std::string_view candidate : candidates)
+        {
+            if (extLower == candidate) return true;
+        }
+        return false;
     }
 }
 
@@ -183,6 +230,159 @@ GameObject* LoadingScreenComponent::ResolveSpinTarget() const noexcept
     return FindObjectRecursive(root, m_config.targetModelName, m_config.targetModelName.empty());
 }
 
+void LoadingScreenComponent::BuildPrewarmQueue()
+{
+    m_prewarmQueue.clear();
+    m_nextTaskIndex = 0;
+    m_isPrewarmQueueBuilt = true;
+
+    auto enqueueUnique = [this](PrewarmTaskType type, std::string_view rawPath)
+        {
+            if (rawPath.empty() || rawPath == "None") return;
+
+            const std::string localPath{ Utf8ToLocalPath(rawPath) };
+            if (localPath.empty() || localPath == "None") return;
+
+            for (const auto& existing : m_prewarmQueue)
+            {
+                if (existing.type == type && existing.path == localPath)
+                {
+                    return;
+                }
+            }
+            m_prewarmQueue.push_back(PrewarmTask{ type, localPath });
+        };
+
+    // Recursively harvest all referenced assets from Scene_Game.json
+    auto scanJsonNode = [&](auto& self, const nlohmann::json& node) -> void
+        {
+            if (node.is_object())
+            {
+                if (node.value("Type", "") == "MeshComponent" && node.contains("ModelPath") && node["ModelPath"].is_string())
+                {
+                    enqueueUnique(PrewarmTaskType::model, node["ModelPath"].get<std::string>());
+                }
+
+                for (const auto& [key, val] : node.items())
+                {
+                    self(self, val);
+                }
+            }
+            else if (node.is_array())
+            {
+                for (const auto& elem : node)
+                {
+                    self(self, elem);
+                }
+            }
+            else if (node.is_string())
+            {
+                const std::string strVal{ node.get<std::string>() };
+                const std::filesystem::path fsPath{ strVal };
+                const std::string extLower{ ToLowerAscii(fsPath.extension().string()) };
+
+                if (HasExtensionInList(extLower, { ".gltf", ".glb" }))
+                {
+                    enqueueUnique(PrewarmTaskType::model, strVal);
+                }
+                else if (HasExtensionInList(extLower, { ".png", ".jpg", ".jpeg", ".dds", ".tga", ".bmp" }))
+                {
+                    enqueueUnique(PrewarmTaskType::texture, strVal);
+                }
+                else if (extLower == ".efk")
+                {
+                    enqueueUnique(PrewarmTaskType::effect, strVal);
+                }
+                else if (extLower == ".wav")
+                {
+                    enqueueUnique(PrewarmTaskType::audio, strVal);
+                }
+            }
+        };
+
+    if (!m_config.targetScenePath.empty())
+    {
+        std::ifstream file{ m_config.targetScenePath };
+        if (file.is_open())
+        {
+            try
+            {
+                nlohmann::json root{};
+                file >> root;
+                scanJsonNode(scanJsonNode, root);
+            }
+            catch (...)
+            {
+                // Fall back to core boot assets if JSON parse fails
+            }
+        }
+    }
+
+    // Ensure SceneGame core boot assets are pre-warmed even if not serialized in SceneObjects
+    enqueueUnique(PrewarmTaskType::texture, "Data/Sprite/Scene Game/Black.png");
+    enqueueUnique(PrewarmTaskType::effect, "Data/Effect/Hit.efk");
+    enqueueUnique(PrewarmTaskType::audio, "Data/Sound/BGM_Game.wav");
+}
+
+void LoadingScreenComponent::StepPrewarmQueue()
+{
+    if (!m_isPrewarmQueueBuilt)
+    {
+        BuildPrewarmQueue();
+    }
+
+    if (m_nextTaskIndex >= m_prewarmQueue.size())
+    {
+        return;
+    }
+
+    auto* const device{ Graphics::Instance().GetDevice() };
+    const Uint64 freq{ SDL_GetPerformanceFrequency() };
+    const Uint64 startCounter{ SDL_GetPerformanceCounter() };
+    const double budgetMs{ static_cast<double>((std::max)(1.0f, m_config.frameBudgetMs)) };
+
+    while (m_nextTaskIndex < m_prewarmQueue.size())
+    {
+        const PrewarmTask& task{ m_prewarmQueue[m_nextTaskIndex] };
+        switch (task.type)
+        {
+        case PrewarmTaskType::model:
+            if (device)
+            {
+                (void)Engine::System::AssetManager::Instance().GetOrLoadModel(device, task.path);
+            }
+            break;
+
+        case PrewarmTaskType::texture:
+            if (device)
+            {
+                (void)Engine::System::AssetManager::Instance().GetOrLoadTexture(device, task.path);
+            }
+            break;
+
+        case PrewarmTaskType::effect:
+            EffectManager::Instance().PreloadEffect(task.path);
+            break;
+
+        case PrewarmTaskType::audio:
+            AudioManager::Instance().PreloadWav(task.path);
+            break;
+        }
+
+        ++m_nextTaskIndex;
+
+        if (freq > 0)
+        {
+            const Uint64 nowCounter{ SDL_GetPerformanceCounter() };
+            const double elapsedMs{ (static_cast<double>(nowCounter - startCounter) * 1000.0) / static_cast<double>(freq) };
+            if (elapsedMs >= budgetMs)
+            {
+                break;
+            }
+        }
+    }
+}
+
 void LoadingScreenComponent::Update(float dt)
 {
     EnsureResourcesInitialized();
@@ -200,15 +400,36 @@ void LoadingScreenComponent::Update(float dt)
         target->transform.rotation.y = nextYaw;
     }
 
+    // Execute pre-warming of SceneGame models, textures, VFX, and audio
+    StepPrewarmQueue();
+
+    const bool isPrewarmComplete{ m_isPrewarmQueueBuilt && (m_nextTaskIndex >= m_prewarmQueue.size()) };
+    const float realRatio{
+        m_prewarmQueue.empty()
+            ? (m_isPrewarmQueueBuilt ? 1.0f : 0.0f)
+            : (static_cast<float>(m_nextTaskIndex) / static_cast<float>(m_prewarmQueue.size()))
+    };
+
     m_elapsedTimer += dt;
     const float minDur{ (std::max)(0.1f, m_config.minDisplayDuration) };
-    const float rawRatio{ std::clamp(m_elapsedTimer / minDur, 0.0f, 1.0f) };
+    const float timerRatio{ std::clamp(m_elapsedTimer / minDur, 0.0f, 1.0f) };
 
-    // Smooth ease-out curve so progress bar glides naturally from 0 to 100
-    const float easedTarget{ 1.0f - ((1.0f - rawRatio) * (1.0f - rawRatio)) };
-    m_displayedProgress = std::clamp(easedTarget, 0.0f, 1.0f);
+    // Progress never outruns real asset pre-warming or minimum showcase duration
+    const float gatedTarget{ (std::min)(realRatio, timerRatio) };
+    const float smoothAlpha{ 1.0f - std::exp(-14.0f * dt) };
+    m_displayedProgress += (gatedTarget - m_displayedProgress) * smoothAlpha;
+    m_displayedProgress = std::clamp(m_displayedProgress, 0.0f, gatedTarget);
 
-    if (!m_hasTriggeredTransition && rawRatio >= 1.0f && !ScreenFadeSystem::Instance().IsBlockingInput())
+    if (isPrewarmComplete && timerRatio >= 1.0f && (1.0f - m_displayedProgress) < 0.01f)
+    {
+        m_displayedProgress = 1.0f;
+    }
+
+    if (!m_hasTriggeredTransition
+        && isPrewarmComplete
+        && timerRatio >= 1.0f
+        && m_displayedProgress >= 0.999f
+        && !ScreenFadeSystem::Instance().IsBlockingInput())
     {
         m_hasTriggeredTransition = true;
         m_displayedProgress = 1.0f;
@@ -322,7 +543,10 @@ void LoadingScreenComponent::DrawInspector()
     ImGui::DragFloat("Spin Speed (deg/s)", &m_config.spinSpeedDegPerSec, 1.0f, -720.0f, 720.0f, "%.1f deg/s");
 
     ImGui::Separator();
-    ImGui::TextDisabled("MINIMUM TRANSITION TIMING");
+    ImGui::TextDisabled("SCENE PRE-WARM & TRANSITION TIMING");
+    InputStdString("Target Scene JSON", m_config.targetScenePath);
+    ImGui::DragFloat("Frame Budget (ms)", &m_config.frameBudgetMs, 0.25f, 1.0f, 14.0f, "%.2f ms");
+    ImGui::Text("Pre-Warm Status: %zu / %zu assets", m_nextTaskIndex, m_prewarmQueue.size());
     ImGui::DragFloat("Min Display Duration (s)", &m_config.minDisplayDuration, 0.05f, 0.2f, 15.0f);
     ImGui::DragFloat("Fade Out Duration (s)", &m_config.fadeOutDuration, 0.05f, 0.0f, 5.0f);
     ImGui::DragFloat("Fade In Duration (s)", &m_config.fadeInDuration, 0.05f, 0.0f, 5.0f);
@@ -386,6 +610,8 @@ void LoadingScreenComponent::Serialize(nlohmann::json& outJson) const
     outJson["SortOrder"] = m_config.sortOrder;
     outJson["TargetModelName"] = m_config.targetModelName;
     outJson["SpinSpeedDegPerSec"] = m_config.spinSpeedDegPerSec;
+    outJson["TargetScenePath"] = m_config.targetScenePath;
+    outJson["FrameBudgetMs"] = m_config.frameBudgetMs;
     outJson["MinDisplayDuration"] = m_config.minDisplayDuration;
     outJson["FadeOutDuration"] = m_config.fadeOutDuration;
     outJson["FadeInDuration"] = m_config.fadeInDuration;
@@ -446,6 +672,8 @@ void LoadingScreenComponent::Deserialize(const nlohmann::json& inJson)
     m_config.sortOrder = inJson.value("SortOrder", m_config.sortOrder);
     m_config.targetModelName = inJson.value("TargetModelName", m_config.targetModelName);
     m_config.spinSpeedDegPerSec = inJson.value("SpinSpeedDegPerSec", m_config.spinSpeedDegPerSec);
+    m_config.targetScenePath = inJson.value("TargetScenePath", m_config.targetScenePath);
+    m_config.frameBudgetMs = inJson.value("FrameBudgetMs", m_config.frameBudgetMs);
     m_config.minDisplayDuration = inJson.value("MinDisplayDuration", m_config.minDisplayDuration);
     m_config.fadeOutDuration = inJson.value("FadeOutDuration", m_config.fadeOutDuration);
     m_config.fadeInDuration = inJson.value("FadeInDuration", m_config.fadeInDuration);
@@ -474,6 +702,9 @@ void LoadingScreenComponent::Deserialize(const nlohmann::json& inJson)
     readFloat4("BarFillColor", m_config.barFillColor);
     m_config.editorPreviewProgress = inJson.value("EditorPreviewProgress", m_config.editorPreviewProgress);
 
+    m_prewarmQueue.clear();
+    m_nextTaskIndex = 0;
+    m_isPrewarmQueueBuilt = false;
     m_elapsedTimer = 0.0f;
     m_displayedProgress = 0.0f;
     m_hasTriggeredTransition = false;

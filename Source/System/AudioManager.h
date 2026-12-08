@@ -19,6 +19,7 @@ public:
     void PlayMusic(const std::string& filePath, float volume = 1.0f, bool loop = true, float loopStartSeconds = 0.0f);
     void PlaySFX(const std::string& filePath, float volume = 1.0f);
     void PlaySFXDelayed(const std::string& filePath, float volume, float delaySeconds);
+    void PreloadWav(const std::string& filePath);
     void StopMusic();
     void FadeOutMusic(float duration);
     void PlayAmbientSFX(const std::string& filePath, float targetVolume = 1.0f, float fadeDuration = 1.0f);

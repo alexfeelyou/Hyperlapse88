@@ -31,7 +31,11 @@ public:
         std::string targetModelName{};           // Empty = auto-finds first MeshComponent in scene
         float       spinSpeedDegPerSec{ 90.0f }; // Degrees per second around Y-axis
 
-        // AAA Minimum Display Duration & Fade Transition
+        // Target Scene Pre-Warm & Frame Budget
+        std::string targetScenePath{ "Data/Scenes/Scene_Game.json" };
+        float       frameBudgetMs{ 8.0f };
+
+        // Minimum Display Duration & Fade Transition
         float             minDisplayDuration{ 2.2f };
         float             fadeOutDuration{ 0.6f };
         float             fadeInDuration{ 0.8f };
@@ -83,6 +87,20 @@ public:
 private:
     static constexpr float kSdfBaseFontSize{ 48.0f };
 
+    enum class PrewarmTaskType : std::uint8_t
+    {
+        model = 0,
+        texture,
+        effect,
+        audio
+    };
+
+    struct PrewarmTask
+    {
+        PrewarmTaskType type{ PrewarmTaskType::model };
+        std::string     path{};
+    };
+
     struct CachedFontEntry
     {
         std::string              path{};
@@ -92,6 +110,8 @@ private:
     void EnsureResourcesInitialized() noexcept;
     void ReloadFonts() noexcept;
     void ReloadBarSprites() noexcept;
+    void BuildPrewarmQueue();
+    void StepPrewarmQueue();
     [[nodiscard]] FontTTF* ResolveFont(std::string_view overridePath) const noexcept;
     [[nodiscard]] GameObject* ResolveSpinTarget() const noexcept;
 
@@ -101,6 +121,11 @@ private:
     std::vector<CachedFontEntry> m_fontCache{};
     std::unique_ptr<Sprite>      m_barTrackSprite{};
     std::unique_ptr<Sprite>      m_barFillSprite{};
+
+    // Contiguous DOD task queue for time-sliced SceneGame pre-warming
+    std::vector<PrewarmTask> m_prewarmQueue{};
+    std::size_t              m_nextTaskIndex{ 0 };
+    bool                     m_isPrewarmQueueBuilt{ false };
 
     // "0".."100" lookup table
     std::array<std::string, 101> m_numberStrings{};

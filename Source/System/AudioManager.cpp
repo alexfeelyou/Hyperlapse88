@@ -127,6 +127,12 @@ void AudioManager::Update(float elapsedTime) {
     }
 }
 
+void AudioManager::PreloadWav(const std::string& filePath) {
+    if (!filePath.empty()) {
+        LoadWav(filePath);
+    }
+}
+
 AudioManager::SoundData* AudioManager::LoadWav(const std::string& path) {
     if (m_soundCache.find(path) == m_soundCache.end()) {
         SoundData data;
