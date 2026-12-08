@@ -127,8 +127,39 @@ void MeshComponent::Render(ModelRenderer* renderer)
         previousGlobals = &animComp->GetPreviousNodeGlobals();
     }
 
+    const std::vector<Material>* activeMaterials{ &m_materials };
+    bool castShadows{ true };
+
+    if (m_flatUnlit && !m_materials.empty())
+    {
+        if (!m_flatWhiteSRV)
+        {
+            if (auto* const device{ Graphics::Instance().GetDevice() })
+            {
+                GpuResourceUtils::CreateDummyTexture(device, 0xFFFFFFFF, m_flatWhiteSRV.GetAddressOf());
+            }
+        }
+
+        if (m_flatMaterials.size() != m_materials.size())
+        {
+            m_flatMaterials.resize(m_materials.size());
+        }
+
+        for (std::size_t i{ 0 }; i < m_materials.size(); ++i)
+        {
+            m_flatMaterials[i] = m_materials[i].Clone();
+            m_flatMaterials[i].shaderId = static_cast<int>(ShaderId::Basic);
+            m_flatMaterials[i].baseMap = m_flatWhiteSRV;
+            m_flatMaterials[i].emissiveColor = { 0.0f, 0.0f, 0.0f };
+            m_flatMaterials[i].enableOutline = false;
+        }
+
+        activeMaterials = &m_flatMaterials;
+        castShadows = false;
+    }
+
     // Pass per-instance material overrides to prevent modifying shared asset templates
-    renderer->Draw(m_model, m_color, worldMatrix, previousWorldMatrix, currentGlobals, previousGlobals, true, &m_materials);
+    renderer->Draw(m_model, m_color, worldMatrix, previousWorldMatrix, currentGlobals, previousGlobals, castShadows, activeMaterials);
 
     // Cache after submission, or this frame's data is lost before the velocity pass reads it next frame
     m_previousWorldMatrix = worldMatrix;
@@ -174,7 +205,7 @@ void MeshComponent::DrawInspector()
     if (ImGui::CollapsingHeader("Master Rendering Settings", ImGuiTreeNodeFlags_DefaultOpen))
     {
         ImGui::ColorEdit4("Master Tint", &m_color.x);
-
+        ImGui::Checkbox("Flat Unlit (Blender Style)", &m_flatUnlit);
 
         ImGui::Spacing();
         ImGui::Separator();
@@ -213,9 +244,10 @@ void MeshComponent::DrawInspector()
 
 void MeshComponent::Serialize(nlohmann::json& j) const
 {
-    // Encode the Shift-JIS path into UTF-8 so the JSON library doesn't crash
+    // Encode the Shift-JIS path into UTF-8 
     j["ModelPath"] = LocalToUTF8(m_modelPath);
     j["Color"] = { m_color.x, m_color.y, m_color.z, m_color.w };
+    j["FlatUnlit"] = m_flatUnlit;
 
     // Save per-instance material overrides
     nlohmann::json matArray{ nlohmann::json::array() };
@@ -234,6 +266,7 @@ void MeshComponent::Deserialize(const nlohmann::json& j)
     {
         m_color = { j["Color"][0], j["Color"][1], j["Color"][2], j["Color"][3] };
     }
+    m_flatUnlit = j.value("FlatUnlit", false);
 
     // Decode the JSON UTF-8 string back into Shift-JIS so AssetManager can find the file
     std::string path = UTF8ToLocal(j.value("ModelPath", ""));
