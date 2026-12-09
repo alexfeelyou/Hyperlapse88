@@ -196,7 +196,8 @@ private:
         static_cast<std::uint32_t>(GizmoCategory::Cameras) |
         static_cast<std::uint32_t>(GizmoCategory::DynamicPhysics) |
         static_cast<std::uint32_t>(GizmoCategory::Navigation) |
-        static_cast<std::uint32_t>(GizmoCategory::Triggers)
+        static_cast<std::uint32_t>(GizmoCategory::Triggers) |
+        static_cast<std::uint32_t>(GizmoCategory::TraversalHints)
     };
 
     // Release vs Editor Boot State

@@ -21,6 +21,7 @@ enum class GizmoCategory : std::uint32_t
     Hitboxes = 1 << 3, // Bit 3: Swords, Attack Sweeps
     Navigation = 1 << 4, // Bit 4: NavMesh / Waypoints
     Triggers = 1 << 5, // Bit 5: Respawn Points & Trigger Volumes
+    TraversalHints = 1 << 6, // Bit 6: Environmental Traversal & Wall-Run Guides
     All = ~0u     // All bits set to 1
 };
 

@@ -7,6 +7,8 @@
 
 Primitive::Primitive(ID3D11Device* device)
 {
+    batchVertices.reserve(MAX_VERTICES);
+
     // Create vertex buffer (Dynamic)
     D3D11_BUFFER_DESC bd = {};
     bd.Usage = D3D11_USAGE_DYNAMIC;
@@ -82,6 +84,82 @@ void Primitive::Line(float x1, float y1, float x2, float y2, float width, float 
 
 void Primitive::Circle(float x, float y, float radius, float r, float g, float b, float a, int segments)
 {
+    if (segments < 3 || radius <= 0.0f) return;
+
+    const VECTOR4 color{ r, g, b, a };
+    const VECTOR3 center{ x, y, 0.0f };
+    const float step{ DirectX::XM_2PI / static_cast<float>(segments) };
+
+    for (int i{ 0 }; i < segments; ++i)
+    {
+        const float a0{ step * static_cast<float>(i) };
+        const float a1{ step * static_cast<float>(i + 1) };
+
+        const VECTOR3 p0{ x + (std::cos(a0) * radius), y + (std::sin(a0) * radius), 0.0f };
+        const VECTOR3 p1{ x + (std::cos(a1) * radius), y + (std::sin(a1) * radius), 0.0f };
+
+        batchVertices.push_back({ center, color });
+        batchVertices.push_back({ p0, color });
+        batchVertices.push_back({ p1, color });
+    }
+}
+
+void Primitive::Ring(float x, float y, float innerRadius, float outerRadius, float r, float g, float b, float a, int segments)
+{
+    if (segments < 3 || outerRadius <= innerRadius || outerRadius <= 0.0f) return;
+
+    const float clampedInner{ (std::max)(0.0f, innerRadius) };
+    constexpr float featherPx{ 1.25f };
+    const float aaInner{ (std::max)(0.0f, clampedInner - featherPx) };
+    const float aaOuter{ outerRadius + featherPx };
+
+    const VECTOR4 coreColor{ r, g, b, a };
+    const VECTOR4 edgeColor{ r, g, b, 0.0f };
+    const float step{ DirectX::XM_2PI / static_cast<float>(segments) };
+
+    auto emitQuad = [&](const VECTOR3& i0, const VECTOR3& o0, const VECTOR3& i1, const VECTOR3& o1,
+        const VECTOR4& cInner, const VECTOR4& cOuter)
+        {
+            batchVertices.push_back({ i0, cInner });
+            batchVertices.push_back({ o0, cOuter });
+            batchVertices.push_back({ i1, cInner });
+
+            batchVertices.push_back({ o0, cOuter });
+            batchVertices.push_back({ o1, cOuter });
+            batchVertices.push_back({ i1, cInner });
+        };
+
+    for (int i{ 0 }; i < segments; ++i)
+    {
+        const float a0{ step * static_cast<float>(i) };
+        const float a1{ step * static_cast<float>(i + 1) };
+
+        const float cos0{ std::cos(a0) };
+        const float sin0{ std::sin(a0) };
+        const float cos1{ std::cos(a1) };
+        const float sin1{ std::sin(a1) };
+
+        const VECTOR3 pIn0{ x + (cos0 * clampedInner), y + (sin0 * clampedInner), 0.0f };
+        const VECTOR3 pIn1{ x + (cos1 * clampedInner), y + (sin1 * clampedInner), 0.0f };
+        const VECTOR3 pOut0{ x + (cos0 * outerRadius), y + (sin0 * outerRadius), 0.0f };
+        const VECTOR3 pOut1{ x + (cos1 * outerRadius), y + (sin1 * outerRadius), 0.0f };
+
+        // Solid ring core
+        emitQuad(pIn0, pOut0, pIn1, pOut1, coreColor, coreColor);
+
+        // Outer 1.25px anti-aliased feather skirt
+        const VECTOR3 pAaOut0{ x + (cos0 * aaOuter), y + (sin0 * aaOuter), 0.0f };
+        const VECTOR3 pAaOut1{ x + (cos1 * aaOuter), y + (sin1 * aaOuter), 0.0f };
+        emitQuad(pOut0, pAaOut0, pOut1, pAaOut1, coreColor, edgeColor);
+
+        // Inner 1.25px anti-aliased feather skirt
+        if (clampedInner > featherPx)
+        {
+            const VECTOR3 pAaIn0{ x + (cos0 * aaInner), y + (sin0 * aaInner), 0.0f };
+            const VECTOR3 pAaIn1{ x + (cos1 * aaInner), y + (sin1 * aaInner), 0.0f };
+            emitQuad(pAaIn0, pIn0, pAaIn1, pIn1, edgeColor, coreColor);
+        }
+    }
 }
 
 void Primitive::Triangle(float x1, float y1, float x2, float y2, float x3, float y3, float r, float g, float b, float a)
@@ -142,24 +220,14 @@ void Primitive::Render(ID3D11DeviceContext* context)
     if (batchVertices.empty()) return;
 
     UINT num = 1;
-    D3D11_VIEWPORT vp;
+    D3D11_VIEWPORT vp{};
     context->RSGetViewports(&num, &vp);
-    float screenW = vp.Width;
-    float screenH = vp.Height;
-
-    D3D11_MAPPED_SUBRESOURCE msr;
-    if (SUCCEEDED(context->Map(vertexBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr)))
+    const float screenW{ vp.Width };
+    const float screenH{ vp.Height };
+    if (screenW <= 0.0f || screenH <= 0.0f)
     {
-        Vertex* ptr = (Vertex*)msr.pData;
-        for (const auto& v : batchVertices)
-        {
-            Vertex finalV = v;
-
-            finalV.position.x = (v.position.x / screenW) * 2.0f - 1.0f;
-            finalV.position.y = -((v.position.y / screenH) * 2.0f - 1.0f);
-            *ptr++ = finalV;
-        }
-        context->Unmap(vertexBuffer.Get(), 0);
+        batchVertices.clear();
+        return;
     }
 
     UINT stride = sizeof(Vertex);
@@ -173,6 +241,32 @@ void Primitive::Render(ID3D11DeviceContext* context)
     context->RSSetState(rasterizerState.Get());
     context->OMSetDepthStencilState(depthStencilState.Get(), 0);
 
-    context->Draw((UINT)batchVertices.size(), 0);
+    const size_t totalVertices{ batchVertices.size() };
+    size_t startIndex{ 0 };
+
+    while (startIndex < totalVertices)
+    {
+        // Round chunk size down to a multiple of 3 so triangles are never split across draw calls
+        const size_t maxChunk{ (MAX_VERTICES / 3) * 3 };
+        const size_t chunkCount{ (std::min)(maxChunk, totalVertices - startIndex) };
+
+        D3D11_MAPPED_SUBRESOURCE msr{};
+        if (SUCCEEDED(context->Map(vertexBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &msr)))
+        {
+            Vertex* ptr{ static_cast<Vertex*>(msr.pData) };
+            for (size_t i{ 0 }; i < chunkCount; ++i)
+            {
+                Vertex finalV{ batchVertices[startIndex + i] };
+                finalV.position.x = (finalV.position.x / screenW) * 2.0f - 1.0f;
+                finalV.position.y = -((finalV.position.y / screenH) * 2.0f - 1.0f);
+                *ptr++ = finalV;
+            }
+            context->Unmap(vertexBuffer.Get(), 0);
+        }
+
+        context->Draw(static_cast<UINT>(chunkCount), 0);
+        startIndex += chunkCount;
+    }
+
     batchVertices.clear();
 }

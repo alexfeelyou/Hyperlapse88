@@ -12,6 +12,7 @@
 #include "SceneLoading.h"
 #include "StaticMeshColliderComponent.h"
 #include "TitleMenuComponent.h"
+#include "TraversalHintComponent.h"
 #include "UIImageComponent.h"
 #include "VirtualCameraComponent.h"
 
@@ -798,6 +799,7 @@ void EditorManager::DrawSceneView(Scene* currentScene, Camera* activeCamera) noe
         ImGui::CheckboxFlags("Combat Hitboxes", &m_gizmoMask, static_cast<std::uint32_t>(GizmoCategory::Hitboxes));
         ImGui::CheckboxFlags("AI & Navigation", &m_gizmoMask, static_cast<std::uint32_t>(GizmoCategory::Navigation));
         ImGui::CheckboxFlags("Triggers & Spawns", &m_gizmoMask, static_cast<std::uint32_t>(GizmoCategory::Triggers));
+        ImGui::CheckboxFlags("Traversal Hints", &m_gizmoMask, static_cast<std::uint32_t>(GizmoCategory::TraversalHints));
         ImGui::EndPopup();
     }
     ImGui::EndDisabled();
@@ -2228,6 +2230,12 @@ void EditorManager::DrawHierarchy(Scene* currentScene) noexcept
                     currentScene->GetRootGameObject()->AddChild(std::move(triggerObj));
                 }
                 ImGui::EndMenu();
+            }
+            if (ImGui::MenuItem("Traversal Hint"))
+            {
+                auto hintObj = std::make_unique<GameObject>("Traversal_Hint");
+                hintObj->AddComponent<TraversalHintComponent>();
+                currentScene->GetRootGameObject()->AddChild(std::move(hintObj));
             }
 
             ImGui::EndPopup();
