@@ -9,6 +9,7 @@
 #include "OrbitCameraDriverComponent.h"
 #include "PlayerControllerComponent.h"
 #include "RespawnManager.h"
+#include "TraversalHintManager.h"
 #include "VirtualCameraComponent.h"
 
 void RespawnManager::ResetRuntimeState() noexcept
@@ -262,6 +263,9 @@ void RespawnManager::ExecuteTeleportAndReset() noexcept
             sm->ChangeState(playerCtrl, playerCtrl->GetState(PlayerStateType::Locomotion));
         }
     }
+
+    // Restore sequential traversal guides so the player sees the full route on retry
+    TraversalHintManager::Instance().ResetAllChains();
 
     // Align orbit camera behind the player's new facing direction without cross-map whipping
     if (auto* vcam{ OrbitCameraDriverComponent::GetActiveVirtualCamera() })

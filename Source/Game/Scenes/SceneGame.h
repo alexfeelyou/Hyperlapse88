@@ -91,6 +91,7 @@ private:
     std::unique_ptr<UIDialogueBox> m_dialogueBox{};
     std::unique_ptr<UIPause> m_uiPause{};
     std::unique_ptr<PostProcessManager> m_postProcess{};
+    std::unique_ptr<Primitive> m_primitive{};
 
     std::unique_ptr<Sprite> m_fadeSprite{};
     float m_fadeAlpha{ 1.0f };

@@ -29,9 +29,13 @@ public:
     void Line(float x1, float y1, float x2, float y2,
         float width, float r, float g, float b, float a);
 
-    // Draw Circle
+    // Draw Circle (Filled)
     void Circle(float x, float y, float radius,
         float r, float g, float b, float a, int segments = 32);
+
+    // Draw Hollow Anti-Aliased Ring
+    void Ring(float x, float y, float innerRadius, float outerRadius,
+        float r, float g, float b, float a, int segments = 40);
 
     // Draw Triangle
     void Triangle(float x1, float y1, float x2, float y2, float x3, float y3,

@@ -2,6 +2,7 @@
 #include "System/PhysicsManager.h"
 #include "System/RespawnManager.h"
 #include "System/TimeManager.h"
+#include "System/TraversalHintManager.h"
 #include "EditorManager.h"
 #include "SceneGame.h"
 #include "SceneLoading.h"
@@ -153,6 +154,9 @@ SceneGame::SceneGame()
     m_uiPause = std::make_unique<UIPause>();
     m_uiPause->Initialize();
 
+    m_primitive = std::make_unique<Primitive>(Graphics::Instance().GetDevice());
+    TraversalHintManager::Instance().ResetRuntimeState();
+
     m_fadeSprite = std::make_unique<Sprite>(Graphics::Instance().GetDevice(), "Data/Sprite/Scene Game/Black.png");
     EffectManager::Instance().PreloadEffect("Data/Effect/Hit.efk");
 }
@@ -167,6 +171,7 @@ SceneGame::~SceneGame()
     AudioManager::Instance().StopMusic();
     EffectManager::Instance().StopAll();
 
+    TraversalHintManager::Instance().ClearAll();
     m_sceneRoot.reset();
 
     PhysicsManager::Instance().Shutdown();
@@ -189,6 +194,7 @@ void SceneGame::Update(const float elapsedTime)
 
             CameraController::Instance().SetEnabled(false);
             RespawnManager::Instance().ResetRuntimeState();
+            TraversalHintManager::Instance().ResetRuntimeState();
             if (m_playerCtrl && m_playerCtrl->GetOwner())
             {
                 RespawnManager::Instance().SetFallbackSpawn(
@@ -266,6 +272,7 @@ void SceneGame::Update(const float elapsedTime)
             m_isExitingToTitle = false;
             m_exitToTitleTimer = 0.0f;
             RespawnManager::Instance().ResetRuntimeState();
+            TraversalHintManager::Instance().ResetRuntimeState();
             m_isDying = false;
             m_respawnTimer = 0.0f;
             m_bootTimer = 0.0f;
@@ -469,6 +476,16 @@ void SceneGame::Update(const float elapsedTime)
     Scene::Update(sceneDt);
     Scene::LateUpdate(sceneDt);
 
+    if (isPlaying && m_playerCtrl && m_playerCtrl->GetOwner())
+    {
+        const DirectX::XMFLOAT3 playerPos{ m_playerCtrl->GetOwner()->GetPosition() };
+        const bool isWallRunning{ m_playerCtrl->getAnimBlackboard().getFlag(Engine::Animation::AnimFlag::is_wall_running) };
+        const auto* const motor{ m_playerCtrl->GetMovement() };
+        const bool isGrounded{ motor ? motor->isGrounded() : true };
+
+        TraversalHintManager::Instance().Update(sceneDt, playerPos, isWallRunning, isGrounded);
+    }
+
     EffectManager::Instance().Update(sceneDt);
 }
 
@@ -577,6 +594,13 @@ void SceneGame::Render(float elapsedTime, Camera* camera)
     }
 
     if (m_postProcess->IsEnabled()) m_postProcess->EndCapture(renderTime);
+
+    if (EditorManager::Instance().GetEditorMode() == EditorMode::Play && m_primitive && targetCam)
+    {
+        dc->OMSetBlendState(rs->GetBlendState(BlendState::Transparency), nullptr, 0xFFFFFFFF);
+        TraversalHintManager::Instance().Render(m_primitive.get(), targetCam, screenW, screenH);
+        m_primitive->Render(dc);
+    }
 
     if (m_sceneRoot) m_sceneRoot->RenderUI(dc, screenW, screenH);
     Engine::Graphics::UI2DBatcher::Instance().Flush(dc, screenW, screenH);

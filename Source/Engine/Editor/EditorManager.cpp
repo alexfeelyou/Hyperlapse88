@@ -12,6 +12,7 @@
 #include "SceneLoading.h"
 #include "StaticMeshColliderComponent.h"
 #include "TitleMenuComponent.h"
+#include "TraversalHintComponent.h"
 #include "UIImageComponent.h"
 #include "VirtualCameraComponent.h"
 
@@ -2228,6 +2229,12 @@ void EditorManager::DrawHierarchy(Scene* currentScene) noexcept
                     currentScene->GetRootGameObject()->AddChild(std::move(triggerObj));
                 }
                 ImGui::EndMenu();
+            }
+            if (ImGui::MenuItem("Traversal Hint"))
+            {
+                auto hintObj = std::make_unique<GameObject>("Traversal_Hint");
+                hintObj->AddComponent<TraversalHintComponent>();
+                currentScene->GetRootGameObject()->AddChild(std::move(hintObj));
             }
 
             ImGui::EndPopup();
