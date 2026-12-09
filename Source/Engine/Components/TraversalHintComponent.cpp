@@ -68,13 +68,13 @@ void TraversalHintComponent::DrawGizmo(const GizmoContext& ctx) noexcept
 {
     if (!m_owner || !ctx.shapes) return;
 
-    // Keep world coordinates synchronized while drags the marker in Edit Mode
+    // Keep world coordinates synchronized while designer drags the marker in Edit Mode
     SyncWithManager();
 
     const bool isSelected{ EditorManager::Instance().IsObjectSelected(m_owner) };
-    const bool categoryVisible{ (ctx.categoryMask & static_cast<std::uint32_t>(GizmoCategory::Navigation)) != 0 };
+    const bool categoryVisible{ (ctx.categoryMask & static_cast<std::uint32_t>(GizmoCategory::TraversalHints)) != 0 };
 
-    if (!isSelected && (!m_showGizmo || !categoryVisible))
+    if (!isSelected && !categoryVisible)
     {
         return;
     }
@@ -166,10 +166,9 @@ void TraversalHintComponent::DrawInspector()
     changed |= ImGui::ColorEdit4("Ring Color", &m_color.x);
 
     ImGui::Spacing();
-    ImGui::TextDisabled("BEHAVIOR & EDITOR");
+    ImGui::TextDisabled("BEHAVIOR");
     changed |= ImGui::Checkbox("One-Shot Tutorial (Hide After First Clear)", &m_oneShot);
     changed |= ImGui::Checkbox("Static Wall Occlusion Raycast", &m_checkOcclusion);
-    ImGui::Checkbox("Show Editor Gizmo", &m_showGizmo);
 
     if (changed)
     {
@@ -191,7 +190,6 @@ void TraversalHintComponent::Serialize(nlohmann::json& outJson) const
     outJson["Color"] = { m_color.x, m_color.y, m_color.z, m_color.w };
     outJson["OneShot"] = m_oneShot;
     outJson["CheckOcclusion"] = m_checkOcclusion;
-    outJson["ShowGizmo"] = m_showGizmo;
 }
 
 void TraversalHintComponent::Deserialize(const nlohmann::json& inJson)
@@ -218,7 +216,6 @@ void TraversalHintComponent::Deserialize(const nlohmann::json& inJson)
 
     m_oneShot = inJson.value("OneShot", false);
     m_checkOcclusion = inJson.value("CheckOcclusion", true);
-    m_showGizmo = inJson.value("ShowGizmo", true);
 
     SyncWithManager();
 }

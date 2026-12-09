@@ -485,6 +485,13 @@ void SceneGame::Update(const float elapsedTime)
 
         TraversalHintManager::Instance().Update(sceneDt, playerPos, isWallRunning, isGrounded);
     }
+    else if (!isPlaying)
+    {
+        if (const auto activeCam{ CameraController::Instance().GetActiveCamera() })
+        {
+            TraversalHintManager::Instance().UpdateEditorPreview(elapsedTime, activeCam->GetPosition());
+        }
+    }
 
     EffectManager::Instance().Update(sceneDt);
 }
@@ -595,7 +602,7 @@ void SceneGame::Render(float elapsedTime, Camera* camera)
 
     if (m_postProcess->IsEnabled()) m_postProcess->EndCapture(renderTime);
 
-    if (EditorManager::Instance().GetEditorMode() == EditorMode::Play && m_primitive && targetCam)
+    if (m_primitive && targetCam)
     {
         dc->OMSetBlendState(rs->GetBlendState(BlendState::Transparency), nullptr, 0xFFFFFFFF);
         TraversalHintManager::Instance().Render(m_primitive.get(), targetCam, screenW, screenH);

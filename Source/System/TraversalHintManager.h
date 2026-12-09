@@ -76,6 +76,11 @@ public:
         bool isPlayerWallRunning,
         bool isPlayerGrounded) noexcept;
 
+    // Non-destructive Edit-Mode Preview driven by the Free Camera position
+    void UpdateEditorPreview(
+        float dt,
+        const DirectX::XMFLOAT3& cameraWorldPos) noexcept;
+
     // Post-Tonemap LDR 2D Screen-Space Projection & Ring Batching
     void Render(
         Primitive* primitiveBatcher,

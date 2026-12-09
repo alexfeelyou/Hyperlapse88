@@ -799,6 +799,7 @@ void EditorManager::DrawSceneView(Scene* currentScene, Camera* activeCamera) noe
         ImGui::CheckboxFlags("Combat Hitboxes", &m_gizmoMask, static_cast<std::uint32_t>(GizmoCategory::Hitboxes));
         ImGui::CheckboxFlags("AI & Navigation", &m_gizmoMask, static_cast<std::uint32_t>(GizmoCategory::Navigation));
         ImGui::CheckboxFlags("Triggers & Spawns", &m_gizmoMask, static_cast<std::uint32_t>(GizmoCategory::Triggers));
+        ImGui::CheckboxFlags("Traversal Hints", &m_gizmoMask, static_cast<std::uint32_t>(GizmoCategory::TraversalHints));
         ImGui::EndPopup();
     }
     ImGui::EndDisabled();

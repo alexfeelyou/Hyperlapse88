@@ -297,6 +297,38 @@ void TraversalHintManager::Update(
     }
 }
 
+void TraversalHintManager::UpdateEditorPreview(
+    const float dt,
+    const DirectX::XMFLOAT3& cameraWorldPos) noexcept
+{
+    if (m_entries.empty()) return;
+
+    const float safeDt{ (dt > 0.0f) ? dt : 0.016f };
+
+    constexpr float pulseCycleDuration{ 1.8f };
+    m_pulseTimer += safeDt;
+    if (m_pulseTimer >= pulseCycleDuration)
+    {
+        m_pulseTimer -= pulseCycleDuration;
+    }
+
+    for (auto& entry : m_entries)
+    {
+        const TraversalHintDesc& desc{ entry.desc };
+
+        const float dx{ desc.worldPosition.x - cameraWorldPos.x };
+        const float dy{ desc.worldPosition.y - cameraWorldPos.y };
+        const float dz{ desc.worldPosition.z - cameraWorldPos.z };
+        const float dist{ std::sqrt((dx * dx) + (dy * dy) + (dz * dz)) };
+
+        const float farFade{ 1.0f - SmoothStep(desc.innerFullRadius, desc.outerFadeRadius, dist) };
+        const float nearFade{ SmoothStep(desc.minHideRadius * 0.65f, desc.minHideRadius + 0.45f, dist) };
+        const float targetAlpha{ farFade * nearFade };
+
+        entry.currentAlpha += (targetAlpha - entry.currentAlpha) * ExpDampAlpha(12.0f, safeDt);
+    }
+}
+
 void TraversalHintManager::Render(
     Primitive* primitiveBatcher,
     const Camera* activeCamera,

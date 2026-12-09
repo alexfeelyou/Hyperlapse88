@@ -6169,6 +6169,166 @@
                     "ScaleX": 1.0,
                     "ScaleY": 1.0,
                     "ScaleZ": 1.0
+                },
+                {
+                    "Children": [
+                        {
+                            "Children": [],
+                            "Components": [
+                                {
+                                    "ChainId": 1,
+                                    "CheckOcclusion": true,
+                                    "Color": [
+                                        1.0,
+                                        1.0,
+                                        1.0,
+                                        0.9200000166893005
+                                    ],
+                                    "HintType": 0,
+                                    "InnerFullRadius": 16.0,
+                                    "MinHideRadius": 1.100000023841858,
+                                    "OneShot": false,
+                                    "OuterFadeRadius": 24.0,
+                                    "RingRadiusPx": 15.800000190734863,
+                                    "RingThicknessPx": 2.200000047683716,
+                                    "SequenceIndex": 0,
+                                    "TriggerRadius": 3.5,
+                                    "Type": "TraversalHintComponent"
+                                }
+                            ],
+                            "IsActive": true,
+                            "Name": "Traversal_Hint_Entrance",
+                            "PosX": 8.388631820678711,
+                            "PosY": 2.1456120014190674,
+                            "PosZ": -68.93566131591797,
+                            "RotX": -0.0,
+                            "RotY": 0.0,
+                            "RotZ": -0.0,
+                            "ScaleX": 1.0,
+                            "ScaleY": 1.0,
+                            "ScaleZ": 1.0
+                        },
+                        {
+                            "Children": [],
+                            "Components": [
+                                {
+                                    "ChainId": 1,
+                                    "CheckOcclusion": true,
+                                    "Color": [
+                                        1.0,
+                                        1.0,
+                                        1.0,
+                                        0.9200000166893005
+                                    ],
+                                    "HintType": 0,
+                                    "InnerFullRadius": 16.0,
+                                    "MinHideRadius": 1.100000023841858,
+                                    "OneShot": false,
+                                    "OuterFadeRadius": 48.0,
+                                    "RingRadiusPx": 15.800000190734863,
+                                    "RingThicknessPx": 2.200000047683716,
+                                    "SequenceIndex": 1,
+                                    "TriggerRadius": 3.5,
+                                    "Type": "TraversalHintComponent"
+                                }
+                            ],
+                            "IsActive": true,
+                            "Name": "Traversal_Hint_Entrance_02",
+                            "PosX": -5.767240524291992,
+                            "PosY": 4.893979072570801,
+                            "PosZ": -97.37568664550781,
+                            "RotX": -0.0,
+                            "RotY": 0.0,
+                            "RotZ": -0.0,
+                            "ScaleX": 1.0,
+                            "ScaleY": 1.0,
+                            "ScaleZ": 1.0
+                        },
+                        {
+                            "Children": [],
+                            "Components": [
+                                {
+                                    "ChainId": 1,
+                                    "CheckOcclusion": true,
+                                    "Color": [
+                                        1.0,
+                                        1.0,
+                                        1.0,
+                                        0.9200000166893005
+                                    ],
+                                    "HintType": 0,
+                                    "InnerFullRadius": 16.0,
+                                    "MinHideRadius": 1.100000023841858,
+                                    "OneShot": false,
+                                    "OuterFadeRadius": 52.0,
+                                    "RingRadiusPx": 15.800000190734863,
+                                    "RingThicknessPx": 2.200000047683716,
+                                    "SequenceIndex": 2,
+                                    "TriggerRadius": 8.100000381469727,
+                                    "Type": "TraversalHintComponent"
+                                }
+                            ],
+                            "IsActive": true,
+                            "Name": "Traversal_Hint_Entrance_03",
+                            "PosX": -3.4940316677093506,
+                            "PosY": 8.109986305236816,
+                            "PosZ": -127.48358917236328,
+                            "RotX": -0.0,
+                            "RotY": 0.0,
+                            "RotZ": -0.0,
+                            "ScaleX": 1.0,
+                            "ScaleY": 1.0,
+                            "ScaleZ": 1.0
+                        },
+                        {
+                            "Children": [],
+                            "Components": [
+                                {
+                                    "ChainId": 1,
+                                    "CheckOcclusion": true,
+                                    "Color": [
+                                        1.0,
+                                        1.0,
+                                        1.0,
+                                        0.9200000166893005
+                                    ],
+                                    "HintType": 1,
+                                    "InnerFullRadius": 16.0,
+                                    "MinHideRadius": 1.100000023841858,
+                                    "OneShot": false,
+                                    "OuterFadeRadius": 52.0,
+                                    "RingRadiusPx": 18.600000381469727,
+                                    "RingThicknessPx": 2.200000047683716,
+                                    "SequenceIndex": 3,
+                                    "TriggerRadius": 8.100000381469727,
+                                    "Type": "TraversalHintComponent"
+                                }
+                            ],
+                            "IsActive": true,
+                            "Name": "Traversal_Hint_Entrance_04",
+                            "PosX": 18.88007164001465,
+                            "PosY": 11.772011756896973,
+                            "PosZ": -144.9719696044922,
+                            "RotX": -0.0,
+                            "RotY": 0.0,
+                            "RotZ": -0.0,
+                            "ScaleX": 1.0,
+                            "ScaleY": 1.0,
+                            "ScaleZ": 1.0
+                        }
+                    ],
+                    "Components": [],
+                    "IsActive": true,
+                    "Name": "Traversal_Hint",
+                    "PosX": 0.0,
+                    "PosY": 0.0,
+                    "PosZ": 0.0,
+                    "RotX": 0.0,
+                    "RotY": 0.0,
+                    "RotZ": 0.0,
+                    "ScaleX": 1.0,
+                    "ScaleY": 1.0,
+                    "ScaleZ": 1.0
                 }
             ],
             "Components": [],
@@ -17624,154 +17784,6 @@
             "RotX": 0.0,
             "RotY": 0.0,
             "RotZ": 0.0,
-            "ScaleX": 1.0,
-            "ScaleY": 1.0,
-            "ScaleZ": 1.0
-        },
-        {
-            "Children": [],
-            "Components": [
-                {
-                    "ChainId": 1,
-                    "CheckOcclusion": true,
-                    "Color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        0.9200000166893005
-                    ],
-                    "HintType": 0,
-                    "InnerFullRadius": 16.0,
-                    "MinHideRadius": 1.100000023841858,
-                    "OneShot": false,
-                    "OuterFadeRadius": 24.0,
-                    "RingRadiusPx": 15.800000190734863,
-                    "RingThicknessPx": 2.200000047683716,
-                    "SequenceIndex": 0,
-                    "ShowGizmo": true,
-                    "TriggerRadius": 3.5,
-                    "Type": "TraversalHintComponent"
-                }
-            ],
-            "IsActive": true,
-            "Name": "Traversal_Hint",
-            "PosX": 8.388631820678711,
-            "PosY": 2.1456120014190674,
-            "PosZ": -68.93566131591797,
-            "RotX": -0.0,
-            "RotY": 0.0,
-            "RotZ": -0.0,
-            "ScaleX": 1.0,
-            "ScaleY": 1.0,
-            "ScaleZ": 1.0
-        },
-        {
-            "Children": [],
-            "Components": [
-                {
-                    "ChainId": 1,
-                    "CheckOcclusion": true,
-                    "Color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        0.9200000166893005
-                    ],
-                    "HintType": 0,
-                    "InnerFullRadius": 16.0,
-                    "MinHideRadius": 1.100000023841858,
-                    "OneShot": false,
-                    "OuterFadeRadius": 48.0,
-                    "RingRadiusPx": 15.800000190734863,
-                    "RingThicknessPx": 2.200000047683716,
-                    "SequenceIndex": 1,
-                    "ShowGizmo": true,
-                    "TriggerRadius": 3.5,
-                    "Type": "TraversalHintComponent"
-                }
-            ],
-            "IsActive": true,
-            "Name": "Traversal_Hint_02",
-            "PosX": -5.767240524291992,
-            "PosY": 4.893979072570801,
-            "PosZ": -97.37568664550781,
-            "RotX": -0.0,
-            "RotY": 0.0,
-            "RotZ": -0.0,
-            "ScaleX": 1.0,
-            "ScaleY": 1.0,
-            "ScaleZ": 1.0
-        },
-        {
-            "Children": [],
-            "Components": [
-                {
-                    "ChainId": 1,
-                    "CheckOcclusion": true,
-                    "Color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        0.9200000166893005
-                    ],
-                    "HintType": 0,
-                    "InnerFullRadius": 16.0,
-                    "MinHideRadius": 1.100000023841858,
-                    "OneShot": false,
-                    "OuterFadeRadius": 52.0,
-                    "RingRadiusPx": 15.800000190734863,
-                    "RingThicknessPx": 2.200000047683716,
-                    "SequenceIndex": 2,
-                    "ShowGizmo": true,
-                    "TriggerRadius": 8.100000381469727,
-                    "Type": "TraversalHintComponent"
-                }
-            ],
-            "IsActive": true,
-            "Name": "Traversal_Hint_03",
-            "PosX": -3.4940316677093506,
-            "PosY": 8.109986305236816,
-            "PosZ": -127.48358917236328,
-            "RotX": -0.0,
-            "RotY": 0.0,
-            "RotZ": -0.0,
-            "ScaleX": 1.0,
-            "ScaleY": 1.0,
-            "ScaleZ": 1.0
-        },
-        {
-            "Children": [],
-            "Components": [
-                {
-                    "ChainId": 1,
-                    "CheckOcclusion": true,
-                    "Color": [
-                        1.0,
-                        1.0,
-                        1.0,
-                        0.9200000166893005
-                    ],
-                    "HintType": 1,
-                    "InnerFullRadius": 16.0,
-                    "MinHideRadius": 1.100000023841858,
-                    "OneShot": false,
-                    "OuterFadeRadius": 52.0,
-                    "RingRadiusPx": 18.600000381469727,
-                    "RingThicknessPx": 2.200000047683716,
-                    "SequenceIndex": 3,
-                    "ShowGizmo": true,
-                    "TriggerRadius": 8.100000381469727,
-                    "Type": "TraversalHintComponent"
-                }
-            ],
-            "IsActive": true,
-            "Name": "Traversal_Hint_04",
-            "PosX": 18.88007164001465,
-            "PosY": 11.772011756896973,
-            "PosZ": -144.9719696044922,
-            "RotX": -0.0,
-            "RotY": 0.0,
-            "RotZ": -0.0,
             "ScaleX": 1.0,
             "ScaleY": 1.0,
             "ScaleZ": 1.0

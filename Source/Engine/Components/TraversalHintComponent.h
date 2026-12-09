@@ -47,5 +47,4 @@ private:
 
     bool m_oneShot{ false };
     bool m_checkOcclusion{ true };
-    bool m_showGizmo{ true };
 };
