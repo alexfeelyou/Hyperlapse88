@@ -57,8 +57,8 @@ private:
     void CreateShadersAndBuffers(ID3D11Device* device);
 
 private:
-    static constexpr float         kSdfBakeSize{ 48.0f };
-    static constexpr int           kSdfPadding{ 6 };
+    static constexpr float         kSdfBakeSize{ 28.0f };
+    static constexpr int           kSdfPadding{ 3 };
     static constexpr unsigned char kSdfOnEdgeValue{ 128 };
     static constexpr float         kSdfPixelDistScale{ static_cast<float>(kSdfOnEdgeValue) / static_cast<float>(kSdfPadding) };
 
@@ -74,5 +74,5 @@ private:
     std::vector<FontVertex> m_vertexScratch{};
     float m_baseFontSize{ kSdfBakeSize };
     float m_lineHeight{ 0.0f };
-    float m_atlasSize{ 2048.0f };
+    float m_atlasSize{ 4096.0f };
 };

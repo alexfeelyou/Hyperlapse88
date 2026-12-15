@@ -36,6 +36,7 @@ public:
     {
         music = 0,
         sfx,
+        language,
         back,
         count
     };
@@ -108,6 +109,7 @@ public:
         std::array<std::string, static_cast<std::size_t>(OptionItem::count)> optionLabels{
             "MUSIC",
             "SOUND EFFECTS",
+            "LANGUAGE",
             "BACK"
         };
         std::string       optionsLabelFontPath{};
@@ -255,7 +257,7 @@ private:
     float m_visualCursorY{ 0.0f };
     bool  m_cursorInitialized{ false };
     std::array<float, kMenuCount>   m_itemColorWeights{ 1.0f, 0.0f, 0.0f };
-    std::array<float, kOptionCount> m_optionColorWeights{ 1.0f, 0.0f, 0.0f };
+    std::array<float, kOptionCount> m_optionColorWeights{ 1.0f, 0.0f, 0.0f, 0.0f };
 
     // Analog stick debounce
     bool m_analogUpWasPressed{ false };

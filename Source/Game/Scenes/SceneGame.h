@@ -36,7 +36,6 @@
 #include "SceneSerializer.h"
 
 // UI Includes
-#include "UIDialogueBox.h"
 #include "UIPause.h"
 
 // Forward Declarations
@@ -45,7 +44,6 @@ class CollisionManager;
 class PlayerControllerComponent;
 class PostProcessManager;
 class UIPause;
-class UIDialogueBox;
 
 enum class EditorMode : std::uint8_t;
 
@@ -88,7 +86,6 @@ private:
 
     std::shared_ptr<Camera> m_mainCamera{};
 
-    std::unique_ptr<UIDialogueBox> m_dialogueBox{};
     std::unique_ptr<UIPause> m_uiPause{};
     std::unique_ptr<PostProcessManager> m_postProcess{};
     std::unique_ptr<Primitive> m_primitive{};
@@ -112,7 +109,6 @@ private:
     float m_bootTimer{ 1.1f };
     float m_respawnTimer{ RESPAWN_FADE_DURATION };
     bool m_hasBGMStarted{ false };
-    bool m_hasIntroDialogueTestStarted{ false };
 
     static constexpr float DEATH_DELAY_DURATION{ 0.5f };
     static constexpr float DEATH_FADE_DURATION{ 3.0f };
@@ -137,5 +133,4 @@ private:
     void ApplyVignetteFade(float fadeAlpha) noexcept;
     void EndVignetteFade() noexcept;
     void RestoreEditVignette() noexcept;
-    void StartIntroDialogueTest();
 };

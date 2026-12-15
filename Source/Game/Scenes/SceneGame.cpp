@@ -3,6 +3,7 @@
 #include "System/RespawnManager.h"
 #include "System/TimeManager.h"
 #include "System/TraversalHintManager.h"
+#include "System/TutorialPromptManager.h"
 #include "EditorManager.h"
 #include "SceneGame.h"
 #include "SceneLoading.h"
@@ -10,48 +11,6 @@
 #include "UI2DBatcher.h"
 
 using namespace DirectX;
-
-namespace
-{
-    size_t NextUtf8Offset(const std::string& text, size_t offset)
-    {
-        if (offset >= text.size()) return text.size();
-
-        const unsigned char lead = static_cast<unsigned char>(text[offset]);
-        size_t length = 1;
-
-        if ((lead & 0x80) == 0x00) length = 1;
-        else if ((lead & 0xE0) == 0xC0) length = 2;
-        else if ((lead & 0xF0) == 0xE0) length = 3;
-        else if ((lead & 0xF8) == 0xF0) length = 4;
-
-        return (std::min)(offset + length, text.size());
-    }
-
-    int CountUtf8Characters(const std::string& text)
-    {
-        int count = 0;
-        for (size_t offset = 0; offset < text.size(); offset = NextUtf8Offset(text, offset))
-        {
-            ++count;
-        }
-        return count;
-    }
-
-    std::string Utf8Prefix(const std::string& text, int characterCount)
-    {
-        if (characterCount <= 0) return {};
-
-        size_t offset = 0;
-        int count = 0;
-        while (offset < text.size() && count < characterCount)
-        {
-            offset = NextUtf8Offset(text, offset);
-            ++count;
-        }
-        return text.substr(0, offset);
-    }
-}
 
 [[nodiscard]] bool SceneGame::CheckPauseToggleTriggered() const noexcept
 {
@@ -148,14 +107,12 @@ SceneGame::SceneGame()
     m_playVignetteIntensity = loadedVignette.intensity;
     m_playVignetteSmoothness = loadedVignette.smoothness;
 
-    m_dialogueBox = std::make_unique<UIDialogueBox>();
-    m_dialogueBox->Initialize();
-
     m_uiPause = std::make_unique<UIPause>();
     m_uiPause->Initialize();
 
     m_primitive = std::make_unique<Primitive>(Graphics::Instance().GetDevice());
     TraversalHintManager::Instance().ResetRuntimeState();
+    TutorialPromptManager::Instance().ResetRuntimeState();
 
     m_fadeSprite = std::make_unique<Sprite>(Graphics::Instance().GetDevice(), "Data/Sprite/Scene Game/Black.png");
     EffectManager::Instance().PreloadEffect("Data/Effect/Hit.efk");
@@ -172,6 +129,7 @@ SceneGame::~SceneGame()
     EffectManager::Instance().StopAll();
 
     TraversalHintManager::Instance().ClearAll();
+    TutorialPromptManager::Instance().ClearAll();
     m_sceneRoot.reset();
 
     PhysicsManager::Instance().Shutdown();
@@ -195,6 +153,7 @@ void SceneGame::Update(const float elapsedTime)
             CameraController::Instance().SetEnabled(false);
             RespawnManager::Instance().ResetRuntimeState();
             TraversalHintManager::Instance().ResetRuntimeState();
+            TutorialPromptManager::Instance().ResetRuntimeState();
             if (m_playerCtrl && m_playerCtrl->GetOwner())
             {
                 RespawnManager::Instance().SetFallbackSpawn(
@@ -273,14 +232,11 @@ void SceneGame::Update(const float elapsedTime)
             m_exitToTitleTimer = 0.0f;
             RespawnManager::Instance().ResetRuntimeState();
             TraversalHintManager::Instance().ResetRuntimeState();
+            TutorialPromptManager::Instance().ResetRuntimeState();
             m_isDying = false;
             m_respawnTimer = 0.0f;
             m_bootTimer = 0.0f;
             m_hasBGMStarted = false;
-            m_hasIntroDialogueTestStarted = false;
-
-            m_dialogueBox = std::make_unique<UIDialogueBox>();
-            m_dialogueBox->Initialize();
 
             if (m_uiPause) m_uiPause->ResetSelection();
 
@@ -455,13 +411,6 @@ void SceneGame::Update(const float elapsedTime)
             if (!m_hasBGMStarted) { AudioManager::Instance().PlayMusic("Data/Sound/BGM_Game.wav", 0.1f, true); m_hasBGMStarted = true; }
         }
 
-        if (!m_hasIntroDialogueTestStarted && m_bootTimer <= 0.0f && m_respawnTimer <= 0.0f && !m_isDying)
-        {
-            StartIntroDialogueTest();
-        }
-
-        if (m_dialogueBox) m_dialogueBox->Update(elapsedTime);
-
         if (worldDt > 0.00001f)
         {
             PhysicsManager::Instance().Simulate(worldDt);
@@ -484,6 +433,7 @@ void SceneGame::Update(const float elapsedTime)
         const bool isGrounded{ motor ? motor->isGrounded() : true };
 
         TraversalHintManager::Instance().Update(sceneDt, playerPos, isWallRunning, isGrounded);
+        TutorialPromptManager::Instance().Update(elapsedTime, playerPos, true);
     }
     else if (!isPlaying)
     {
@@ -494,20 +444,6 @@ void SceneGame::Update(const float elapsedTime)
     }
 
     EffectManager::Instance().Update(sceneDt);
-}
-
-void SceneGame::StartIntroDialogueTest()
-{
-    m_hasIntroDialogueTestStarted = true;
-    if (m_dialogueBox)
-    {
-        m_dialogueBox->SetPosition(536.0f, 750.0f);
-        m_dialogueBox->StartDialogue(std::vector<std::string>{
-            reinterpret_cast<const char*>(u8"目を覚まして。戦いの時間が来たわ。\n{ATK}で攻撃よ。遠くの敵は撃ち抜き、\n近づけばその刃で斬り裂くの。"),
-                reinterpret_cast<const char*>(u8"そして、よく覚えておいて。\nいずれそのキーは、敵の牙を弾き返す\n「Parry」の要にもなるわ。魂に刻み込んで。"),
-                reinterpret_cast<const char*>(u8"次は{DASH}を試して。\n風のように「Dash」して、敵の弾幕をすり抜けるのよ。\n\nさあ、あなたの力を見せて。")
-        });
-    }
 }
 
 void SceneGame::Render(float elapsedTime, Camera* camera)
@@ -610,8 +546,8 @@ void SceneGame::Render(float elapsedTime, Camera* camera)
     }
 
     if (m_sceneRoot) m_sceneRoot->RenderUI(dc, screenW, screenH);
+    TutorialPromptManager::Instance().Render(dc, screenW, screenH);
     Engine::Graphics::UI2DBatcher::Instance().Flush(dc, screenW, screenH);
-    if (m_dialogueBox) m_dialogueBox->Render(dc, screenW, screenH);
 
     if (m_fadeAlpha > 0.001f && m_fadeSprite)
     {

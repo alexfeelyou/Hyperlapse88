@@ -1,4 +1,5 @@
 #include "System/Input.h"
+#include "EditorManager.h"
 
 void Input::Initialize(HWND hWnd)
 {
@@ -49,18 +50,21 @@ void Input::Update()
         m_lastMousePos = currentMousePos; // Always update history
     }
 
-    // B. Core Keyboard Polling (Only runs if mouse was idle, thanks to short-circuit !)
+    // Full Keyboard Polling (ignores CapsLock/IME toggle keys so Japanese IME switching doesn't false-trigger)
     if (!isKbmActive)
     {
-        // Poll the absolute most common action keys. 
-        if ((GetAsyncKeyState('W') & 0x8000) || (GetAsyncKeyState('A') & 0x8000) ||
-            (GetAsyncKeyState('S') & 0x8000) || (GetAsyncKeyState('D') & 0x8000) ||
-            (GetAsyncKeyState('F') & 0x8000) ||
-            (GetAsyncKeyState(VK_SHIFT) & 0x8000) || (GetAsyncKeyState(VK_SPACE) & 0x8000) ||
-            (GetAsyncKeyState(VK_LBUTTON) & 0x8000) || (GetAsyncKeyState(VK_RBUTTON) & 0x8000) ||
-            (GetAsyncKeyState(VK_RETURN) & 0x8000) || (GetAsyncKeyState(VK_ESCAPE) & 0x8000))
+        for (int vk{ 0x08 }; vk <= 0xFE; ++vk)
         {
-            isKbmActive = true;
+            if (vk == VK_CAPITAL || vk == VK_NUMLOCK || vk == VK_SCROLL ||
+                (vk >= VK_KANA && vk <= VK_KANJI) || vk == VK_PROCESSKEY)
+            {
+                continue;
+            }
+            if (keyboard->IsPress(vk))
+            {
+                isKbmActive = true;
+                break;
+            }
         }
     }
 
@@ -80,15 +84,16 @@ void Input::Update()
 
 void Input::UpdateCursorVisibility() noexcept
 {
-    // The strict rule: Keyboard = Visible, Gamepad = Hidden.
-    const bool shouldBeVisible{ m_lastUsedDevice == InputDevice::Keyboard };
+    // Always keep OS cursor visible while interacting with the ImGui Editor
+    const bool isPlayMode{ EditorManager::Instance().GetEditorMode() == EditorMode::Play };
+    const bool shouldBeVisible{ !isPlayMode || (m_lastUsedDevice == InputDevice::Keyboard) };
 
     // Early Exit
     if (m_isCursorVisible == shouldBeVisible) return;
 
     m_isCursorVisible = shouldBeVisible;
 
-    // The Win32 OS Bug Fix: Safely force the OS internal counter to cross the 0 threshold.
+    // Safely force the OS internal counter to cross the 0 threshold.
     if (shouldBeVisible)
     {
         while (::ShowCursor(TRUE) < 0);

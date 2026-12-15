@@ -131,8 +131,42 @@ void StaticMeshColliderComponent::Update(const float dt)
 
     if (isScaleDirty)
     {
-        RebuildPhysics();
-        return;
+        if (isTriangleMesh || m_attachedShapes.empty())
+        {
+            RebuildPhysics();
+            return;
+        }
+
+        // Update primitive shape dimensions in-place so dragging Scale (R) never destroys/recreates the PhysX actor
+        physx::PxShape* const shape{ m_attachedShapes[0] };
+        switch (m_config.shapeType)
+        {
+        case ColliderShapeType::Box:
+        {
+            const float hX{ (std::max)(0.001f, m_config.proxyExtents.x * worldScale.x * 0.5f) };
+            const float hY{ (std::max)(0.001f, m_config.proxyExtents.y * worldScale.y * 0.5f) };
+            const float hZ{ (std::max)(0.001f, m_config.proxyExtents.z * worldScale.z * 0.5f) };
+            shape->setGeometry(physx::PxBoxGeometry{ hX, hY, hZ });
+            break;
+        }
+        case ColliderShapeType::Sphere:
+        {
+            const float radius{ (std::max)(0.001f, m_config.proxyExtents.x * worldScale.x) };
+            shape->setGeometry(physx::PxSphereGeometry{ radius });
+            break;
+        }
+        case ColliderShapeType::Capsule:
+        {
+            const float radius{ (std::max)(0.001f, m_config.proxyExtents.x * worldScale.x) };
+            const float halfHeight{ (std::max)(0.001f, m_config.proxyExtents.y * worldScale.y * 0.5f) };
+            shape->setGeometry(physx::PxCapsuleGeometry{ radius, halfHeight });
+            break;
+        }
+        default:
+            break;
+        }
+
+        m_lastWorldScale = worldScale;
     }
 
     const bool isPoseDirty{
@@ -332,6 +366,9 @@ void StaticMeshColliderComponent::Render(ModelRenderer* renderer)
 
 void StaticMeshColliderComponent::DrawGizmo(const GizmoContext& ctx) noexcept
 {
+    // Trigger volumes render their own dedicated wireframe in GizmoCategory::Triggers
+    if (m_config.isTrigger) return;
+
     // Fast-fail if Static Physics Gizmos are toggled off
     if (!(ctx.categoryMask & static_cast<std::uint32_t>(GizmoCategory::StaticPhysics))) return;
 
@@ -513,32 +550,10 @@ void StaticMeshColliderComponent::DrawInspector()
     ImGui::TextDisabled("Static Physics Proxy");
     ImGui::Separator();
 
-    IComponent* selectedComp = EditorManager::Instance().GetSelectedComponent();
     const bool isTriangleMesh{ m_config.shapeType == ColliderShapeType::TriangleMesh };
-
-    // Lock out Gizmo if TriangleMesh is active
-    if (isTriangleMesh && selectedComp == this)
-    {
-        EditorManager::Instance().SetSelectedComponent(nullptr);
-        selectedComp = nullptr;
-    }
 
     if (!isTriangleMesh)
     {
-        const bool isActiveContext{ selectedComp == this };
-        if (isActiveContext)
-        {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{ 0.929f, 0.094f, 0.541f, 1.00f });
-        }
-
-		// Gizmo redirection button to allow the user to manipulate the collider bounds in the scene view
-        if (ImGui::Button("Edit Bounds with Gizmo", ImVec2{ -1.0f, 30.0f }))
-        {
-            EditorManager::Instance().SetSelectedComponent(isActiveContext ? nullptr : this);
-        }
-
-        if (isActiveContext) ImGui::PopStyleColor();
-
         // Manual user trigger for auto-fitting
         if (ImGui::Button("Fit to Mesh", ImVec2{ -1.0f, 30.0f }))
         {
