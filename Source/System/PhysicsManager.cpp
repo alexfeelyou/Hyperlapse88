@@ -6,6 +6,8 @@
 #include "Model.h"
 #include "PhysicsManager.h"
 #include "RespawnTriggerComponent.h"
+#include "TutorialPromptComponent.h"
+#include "TutorialPromptManager.h"
 
 namespace
 {
@@ -71,12 +73,7 @@ namespace
             {
                 const physx::PxTriggerPair& pair{ pairs[i] };
 
-                // Ignore removals and only react on initial trigger entry
                 if (pair.flags & (physx::PxTriggerPairFlag::eREMOVED_SHAPE_TRIGGER | physx::PxTriggerPairFlag::eREMOVED_SHAPE_OTHER))
-                {
-                    continue;
-                }
-                if (pair.status != physx::PxPairFlag::eNOTIFY_TOUCH_FOUND)
                 {
                     continue;
                 }
@@ -92,9 +89,23 @@ namespace
                     continue;
                 }
 
-                if (const auto* respawnTrigger{ triggerObj->GetComponent<RespawnTriggerComponent>() })
+                if (pair.status == physx::PxPairFlag::eNOTIFY_TOUCH_FOUND)
                 {
-                    respawnTrigger->OnPlayerEntered(otherObj);
+                    if (const auto* respawnTrigger{ triggerObj->GetComponent<RespawnTriggerComponent>() })
+                    {
+                        respawnTrigger->OnPlayerEntered(otherObj);
+                    }
+                    if (triggerObj->GetComponent<TutorialPromptComponent>() != nullptr)
+                    {
+                        TutorialPromptManager::Instance().NotifyPlayerEntered(triggerObj);
+                    }
+                }
+                else if (pair.status == physx::PxPairFlag::eNOTIFY_TOUCH_LOST)
+                {
+                    if (triggerObj->GetComponent<TutorialPromptComponent>() != nullptr)
+                    {
+                        TutorialPromptManager::Instance().NotifyPlayerExited(triggerObj);
+                    }
                 }
             }
         }

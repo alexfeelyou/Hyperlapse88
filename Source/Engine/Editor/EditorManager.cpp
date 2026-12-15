@@ -13,6 +13,7 @@
 #include "StaticMeshColliderComponent.h"
 #include "TitleMenuComponent.h"
 #include "TraversalHintComponent.h"
+#include "TutorialPromptComponent.h"
 #include "UIImageComponent.h"
 #include "VirtualCameraComponent.h"
 
@@ -2236,6 +2237,12 @@ void EditorManager::DrawHierarchy(Scene* currentScene) noexcept
                 auto hintObj = std::make_unique<GameObject>("Traversal_Hint");
                 hintObj->AddComponent<TraversalHintComponent>();
                 currentScene->GetRootGameObject()->AddChild(std::move(hintObj));
+            }
+            if (ImGui::MenuItem("Tutorial Prompt Trigger"))
+            {
+                auto promptObj = std::make_unique<GameObject>("Tutorial_Prompt");
+                promptObj->AddComponent<TutorialPromptComponent>();
+                currentScene->GetRootGameObject()->AddChild(std::move(promptObj));
             }
 
             ImGui::EndPopup();

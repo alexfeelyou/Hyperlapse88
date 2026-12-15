@@ -8,6 +8,7 @@
 #include "System/GamePad.h"
 #include "System/Graphics.h"
 #include "System/Input.h"
+#include "System/LocalizationManager.h"
 #include "ComponentRegistry.h"
 #include "EditorManager.h"
 #include "Framework.h"
@@ -244,7 +245,7 @@ void TitleMenuComponent::ResetSequence(bool triggerFadeIn) noexcept
     m_phaseInputLockTimer = 0.0f;
     m_sliderHoldTimer = 0.0f;
     m_itemColorWeights = { 1.0f, 0.0f, 0.0f };
-    m_optionColorWeights = { 1.0f, 0.0f, 0.0f };
+    m_optionColorWeights = { 1.0f, 0.0f, 0.0f, 0.0f };
 
     m_pressStartTrack.Reset(CountUtf8Codepoints(m_config.pressStartText));
     for (std::size_t i{ 0 }; i < kMenuCount; ++i)
@@ -290,7 +291,7 @@ void TitleMenuComponent::EnterOptionsMenu() noexcept
     m_requireInputRelease = true;
     m_phaseInputLockTimer = kPhaseTransitionInputLock;
     m_sliderHoldTimer = 0.0f;
-    m_optionColorWeights = { 1.0f, 0.0f, 0.0f };
+    m_optionColorWeights = { 1.0f, 0.0f, 0.0f, 0.0f };
 
     // Sync slider values from AudioManager 
     auto& audio{ AudioManager::Instance() };
@@ -514,6 +515,14 @@ void TitleMenuComponent::Update(float dt)
                 currentOpt = (currentOpt + 1) % optCount;
                 m_selectedOption = static_cast<OptionItem>(currentOpt);
                 m_sliderHoldTimer = 0.0f;
+                if (!m_config.moveSfxPath.empty())
+                {
+                    AudioManager::Instance().PlaySFX(m_config.moveSfxPath, m_config.sfxVolume);
+                }
+            }
+            else if (sliderStep != 0 && m_selectedOption == OptionItem::language)
+            {
+                LocalizationManager::Instance().ToggleLanguage();
                 if (!m_config.moveSfxPath.empty())
                 {
                     AudioManager::Instance().PlaySFX(m_config.moveSfxPath, m_config.sfxVolume);
@@ -873,7 +882,7 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
                 labelFont->Draw(visibleLabel, drawX, drawY, labelScale, textColor);
             }
 
-            // Render volume percentage with its dedicated font & size once row typewriter finishes
+            // Render volume percentage or Language selector with its dedicated font & size once row typewriter finishes
             if (i < kSliderRowCount && (isEditPreview || m_optionTracks[i].IsComplete()))
             {
                 const int vol{ std::clamp(m_optionVolumes[i], 0, 100) };
@@ -881,6 +890,14 @@ void TitleMenuComponent::RenderUI(ID3D11DeviceContext* dc, float screenW, float 
                     (m_config.optionsAnchorPos.x + m_config.sliderOffsetX + m_config.sliderWidth + m_config.sliderValueGapX) * scaleX
                 };
                 valueFont->Draw(m_volumeStrings[static_cast<std::size_t>(vol)], valueX, drawY, valueScale, textColor);
+            }
+            else if (i == static_cast<std::size_t>(OptionItem::language) && (isEditPreview || m_optionTracks[i].IsComplete()))
+            {
+                const std::string_view langLabel{
+                    LocalizationManager::GetOptionDisplayLabel(LocalizationManager::Instance().GetLanguage())
+                };
+                const float langX{ (m_config.optionsAnchorPos.x + m_config.sliderOffsetX) * scaleX };
+                valueFont->Draw(langLabel, langX, drawY, valueScale, textColor);
             }
         }
 
@@ -1073,9 +1090,13 @@ void TitleMenuComponent::DrawInspector()
     {
         m_optionTracks[1].Reset(CountUtf8Codepoints(m_config.optionLabels[1]));
     }
-    if (InputStdString("Option Label: Back", m_config.optionLabels[2]))
+    if (InputStdString("Option Label: Language", m_config.optionLabels[2]))
     {
         m_optionTracks[2].Reset(CountUtf8Codepoints(m_config.optionLabels[2]));
+    }
+    if (InputStdString("Option Label: Back", m_config.optionLabels[3]))
+    {
+        m_optionTracks[3].Reset(CountUtf8Codepoints(m_config.optionLabels[3]));
     }
     anyFontChanged |= InputStdString("Options Labels Font (.ttf)", m_config.optionsLabelFontPath);
     anyFontChanged |= InputStdString("Audio Numbers Font (.ttf)", m_config.optionsValueFontPath);
@@ -1183,7 +1204,7 @@ void TitleMenuComponent::Serialize(nlohmann::json& outJson) const
         m_config.optionsHeaderColor.x, m_config.optionsHeaderColor.y,
         m_config.optionsHeaderColor.z, m_config.optionsHeaderColor.w
     };
-    outJson["OptionLabels"] = { m_config.optionLabels[0], m_config.optionLabels[1], m_config.optionLabels[2] };
+    outJson["OptionLabels"] = { m_config.optionLabels[0], m_config.optionLabels[1], m_config.optionLabels[2], m_config.optionLabels[3] };
     outJson["OptionsLabelFontPath"] = m_config.optionsLabelFontPath;
     outJson["OptionsValueFontPath"] = m_config.optionsValueFontPath;
     outJson["OptionsAnchorPos"] = { m_config.optionsAnchorPos.x, m_config.optionsAnchorPos.y };
@@ -1339,11 +1360,23 @@ void TitleMenuComponent::Deserialize(const nlohmann::json& inJson)
     m_config.optionsHeaderAlign = readAlign("OptionsHeaderAlign", m_config.optionsHeaderAlign);
     readFloat4("OptionsHeaderColor", m_config.optionsHeaderColor);
 
-    if (inJson.contains("OptionLabels") && inJson["OptionLabels"].is_array() && inJson["OptionLabels"].size() == kOptionCount)
+    if (inJson.contains("OptionLabels") && inJson["OptionLabels"].is_array())
     {
-        for (std::size_t i{ 0 }; i < kOptionCount; ++i)
+        const auto& arr{ inJson["OptionLabels"] };
+        if (arr.size() == kOptionCount)
         {
-            m_config.optionLabels[i] = inJson["OptionLabels"][i].get<std::string>();
+            for (std::size_t i{ 0 }; i < kOptionCount; ++i)
+            {
+                m_config.optionLabels[i] = arr[i].get<std::string>();
+            }
+        }
+        else if (arr.size() == 3)
+        {
+            // Backwards compatibility with 3-item Scene_Title.json
+            m_config.optionLabels[0] = arr[0].get<std::string>();
+            m_config.optionLabels[1] = arr[1].get<std::string>();
+            m_config.optionLabels[2] = "LANGUAGE";
+            m_config.optionLabels[3] = arr[2].get<std::string>();
         }
     }
     m_config.optionsLabelFontPath = inJson.value("OptionsLabelFontPath", m_config.optionsLabelFontPath);

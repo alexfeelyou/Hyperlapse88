@@ -429,6 +429,12 @@
     <ClCompile Include="Source\Engine\Components\TraversalHintComponent.cpp">
       <Filter>Source\Engine\Components</Filter>
     </ClCompile>
+    <ClCompile Include="Source\System\TutorialPromptManager.cpp">
+      <Filter>System</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Engine\Components\TutorialPromptComponent.cpp">
+      <Filter>Source\Engine\Components</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Source\System\BasicShader.h">
@@ -830,6 +836,15 @@
       <Filter>System</Filter>
     </ClInclude>
     <ClInclude Include="Source\Engine\Components\TraversalHintComponent.h">
+      <Filter>Source\Engine\Components</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\System\LocalizationManager.h">
+      <Filter>System</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\System\TutorialPromptManager.h">
+      <Filter>System</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Engine\Components\TutorialPromptComponent.h">
       <Filter>Source\Engine\Components</Filter>
     </ClInclude>
   </ItemGroup>

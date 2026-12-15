@@ -75,6 +75,7 @@ Framework::Framework()
     auto mainWin = WindowManager::Instance().CreateGameWindow(s_applicationTitle, 1600, 900);
     SDL_Window* sdlWin = mainWin->GetSDLWindow();
     SDL_ShowWindow(sdlWin);
+    SDL_StartTextInput(sdlWin);
 
     if constexpr (s_isDebugMode)
     {

@@ -275,6 +275,8 @@ bool FontTTF::Initialize(const std::string& ttfPath, float fontSize, const std::
 std::vector<uint32_t> FontTTF::GenerateDefaultGlyphList(const std::vector<uint32_t>& customKanji)
 {
     std::vector<uint32_t> list;
+    list.reserve(22000);
+
     // Basic ASCII 
     for (uint32_t cp = 32; cp <= 126; ++cp) list.push_back(cp);
 
@@ -283,15 +285,22 @@ std::vector<uint32_t> FontTTF::GenerateDefaultGlyphList(const std::vector<uint32
 
     // Hiragana 
     for (uint32_t cp = 0x3040; cp <= 0x309F; ++cp) list.push_back(cp);
+
     // Katakana 
     for (uint32_t cp = 0x30A0; cp <= 0x30FF; ++cp) list.push_back(cp);
-    // Katakana Phonetic Extensions
+
+    // Fullwidth ASCII & Halfwidth Katakana Forms
     for (uint32_t cp = 0xFF00; cp <= 0xFFEF; ++cp) list.push_back(cp);
 
-    // CJK Unified Ideographs (Kanji)
+    // All Standard Japanese Kanji (CJK Unified Ideographs U+4E00..U+9FFF)
+    for (uint32_t cp = 0x4E00; cp <= 0x9FFF; ++cp) list.push_back(cp);
+
+    // Any extra custom codepoints outside standard blocks
     for (uint32_t cp : customKanji) {
-        if (std::find(list.begin(), list.end(), cp) == list.end()) {
-            list.push_back(cp);
+        if (cp < 0x4E00 || cp > 0x9FFF) {
+            if (std::find(list.begin(), list.end(), cp) == list.end()) {
+                list.push_back(cp);
+            }
         }
     }
     return list;
