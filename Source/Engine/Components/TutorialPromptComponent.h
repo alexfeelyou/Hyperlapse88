@@ -139,7 +139,7 @@ private:
     DirectX::XMFLOAT2 m_offsetPx{ -340.0f, 40.0f };
     std::int32_t      m_sortOrder{ 50 };
 
-    // Overlay Style (Slash + Optional Sprite Override)
+    // Overlay Style (Procedural Slash)
     bool              m_showBackdrop{ true };
     DirectX::XMFLOAT4 m_backdropColor{ 0.04f, 0.04f, 0.05f, 0.86f };    // Customizable base color & alpha
     DirectX::XMFLOAT4 m_shadowColor{ 0.0f, 0.0f, 0.0f, 0.45f };         // Drop shadow
@@ -148,10 +148,6 @@ private:
     float             m_skewAngleDeg{ -14.0f };
     float             m_taperJaggednessPx{ 12.0f };
     float             m_accentThicknessPx{ 3.5f };
-
-    std::string m_customBackdropSpritePath{};
-    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_customBackdropSrv{};
-    DirectX::XMFLOAT2 m_customBackdropNativeSize{ 256.0f, 64.0f };
 
     // Editor-Only Preview Overrides
     Language    m_previewLanguage{ Language::japanese };

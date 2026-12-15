@@ -404,35 +404,21 @@ void TutorialPromptComponent::RenderPrompt(
     dc->OMSetBlendState(rs->GetBlendState(BlendState::Transparency), nullptr, 0xFFFFFFFF);
     dc->OMSetDepthStencilState(rs->GetDepthStencilState(DepthState::NoTestNoWrite), 0);
 
-    // Render Backdrop (Custom Sprite if set, otherwise just a rectangle)
-    if (m_showBackdrop)
+    // Render Procedural Backdrop
+    if (m_showBackdrop && primitive)
     {
-        if (m_customBackdropSrv)
-        {
-            Engine::Graphics::UIDrawCommand bgCmd{};
-            bgCmd.srv = m_customBackdropSrv.Get();
-            bgCmd.positionPx = { centerX, centerY };
-            bgCmd.sizePx = { boxW, boxH };
-            bgCmd.pivot = { 0.5f, 0.5f };
-            bgCmd.color = { m_backdropColor.x, m_backdropColor.y, m_backdropColor.z, m_backdropColor.w * fadeAlpha };
-            bgCmd.sortOrder = m_sortOrder;
-            Engine::Graphics::UI2DBatcher::Instance().Submit(bgCmd);
-        }
-        else if (primitive)
-        {
-            DrawRebelAerosolBackdrop(
-                primitive,
-                boxX, boxY, boxW, boxH,
-                m_skewAngleDeg,
-                m_taperJaggednessPx * uniformScale,
-                m_accentThicknessPx * uniformScale,
-                m_backdropColor,
-                m_shadowColor,
-                m_accentSlashColor,
-                fadeAlpha
-            );
-            primitive->Render(dc);
-        }
+        DrawRebelAerosolBackdrop(
+            primitive,
+            boxX, boxY, boxW, boxH,
+            m_skewAngleDeg,
+            m_taperJaggednessPx * uniformScale,
+            m_accentThicknessPx * uniformScale,
+            m_backdropColor,
+            m_shadowColor,
+            m_accentSlashColor,
+            fadeAlpha
+        );
+        primitive->Render(dc);
     }
 
     // Submit Active Input Sprite (Gamepad Controller vs Keyboard) into UI2DBatcher
@@ -740,25 +726,6 @@ void TutorialPromptComponent::DrawInspector()
         ImGui::DragFloat("Graffiti Skew Angle (deg)", &m_skewAngleDeg, 0.5f, -45.0f, 45.0f);
         ImGui::DragFloat("Razor Taper Jaggedness", &m_taperJaggednessPx, 0.5f, 0.0f, 48.0f);
         ImGui::DragFloat("Accent Slash Thickness", &m_accentThicknessPx, 0.25f, 0.0f, 16.0f);
-
-        if (ImGui::Button("Browse Custom Backdrop Sprite (Optional)..."))
-        {
-            const std::string chosen{ OpenAssetFileDialog("Image Files (*.png;*.dds;*.tga;*.jpg;*.jpeg)\0*.png;*.dds;*.tga;*.jpg;*.jpeg\0All Files (*.*)\0*.*\0") };
-            if (!chosen.empty())
-            {
-                m_customBackdropSpritePath = chosen;
-                LoadSpriteAsset(m_customBackdropSpritePath, m_customBackdropSrv, m_customBackdropNativeSize);
-            }
-        }
-        if (m_customBackdropSrv)
-        {
-            ImGui::SameLine();
-            if (ImGui::Button("Clear Sprite"))
-            {
-                m_customBackdropSpritePath.clear();
-                m_customBackdropSrv.Reset();
-            }
-        }
     }
 }
 
@@ -801,7 +768,6 @@ void TutorialPromptComponent::Serialize(nlohmann::json& outJson) const
     outJson["SkewAngleDeg"] = m_skewAngleDeg;
     outJson["TaperJaggednessPx"] = m_taperJaggednessPx;
     outJson["AccentThicknessPx"] = m_accentThicknessPx;
-    outJson["CustomBackdropSpritePath"] = m_customBackdropSpritePath;
 }
 
 void TutorialPromptComponent::Deserialize(const nlohmann::json& inJson)
@@ -864,11 +830,9 @@ void TutorialPromptComponent::Deserialize(const nlohmann::json& inJson)
     m_skewAngleDeg = inJson.value("SkewAngleDeg", m_skewAngleDeg);
     m_taperJaggednessPx = inJson.value("TaperJaggednessPx", m_taperJaggednessPx);
     m_accentThicknessPx = inJson.value("AccentThicknessPx", m_accentThicknessPx);
-    m_customBackdropSpritePath = inJson.value("CustomBackdropSpritePath", "");
 
     LoadSpriteAsset(m_keyboardSpritePath, m_keyboardSrv, m_keyboardNativeSize);
     LoadSpriteAsset(m_controllerSpritePath, m_controllerSrv, m_controllerNativeSize);
-    LoadSpriteAsset(m_customBackdropSpritePath, m_customBackdropSrv, m_customBackdropNativeSize);
 
     m_layoutDirty = true;
 

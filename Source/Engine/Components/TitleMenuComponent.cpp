@@ -19,6 +19,10 @@
 #include "UI2DBatcher.h"
 #include "UIResizedWindow.h"
 
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <commdlg.h>
+
 REGISTER_COMPONENT(TitleMenuComponent)
 
 namespace
@@ -77,6 +81,53 @@ namespace
             return true;
         }
         return false;
+    }
+
+    [[nodiscard]] std::string OpenFontFileDialog() noexcept
+    {
+        char filename[MAX_PATH]{ "" };
+        OPENFILENAMEA ofn{};
+        ofn.lStructSize = sizeof(ofn);
+        ofn.lpstrFilter = "Font Files (*.ttf;*.otf)\0*.ttf;*.otf\0All Files (*.*)\0*.*\0";
+        ofn.lpstrFile = filename;
+        ofn.nMaxFile = MAX_PATH;
+        ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
+
+        if (!GetOpenFileNameA(&ofn))
+        {
+            return {};
+        }
+
+        std::error_code ec{};
+        const std::filesystem::path absPath{ filename };
+        const std::filesystem::path relPath{ std::filesystem::relative(absPath, std::filesystem::current_path(ec), ec) };
+        if (!ec && !relPath.empty() && relPath.native().find(L"..") != 0)
+        {
+            return relPath.generic_string();
+        }
+        return absPath.generic_string();
+    }
+
+    bool InputFontWithBrowse(const char* label, std::string& pathValue)
+    {
+        ImGui::PushID(label);
+        ImGui::PushItemWidth(-85.0f);
+        bool changed{ InputStdString("##FontPath", pathValue) };
+        ImGui::PopItemWidth();
+        ImGui::SameLine();
+        if (ImGui::Button("Browse..."))
+        {
+            const std::string chosen{ OpenFontFileDialog() };
+            if (!chosen.empty())
+            {
+                pathValue = chosen;
+                changed = true;
+            }
+        }
+        ImGui::SameLine();
+        ImGui::TextUnformatted(label);
+        ImGui::PopID();
+        return changed;
     }
 
     // Computes horizontal draw origin from an anchor X and measured text width
@@ -1002,7 +1053,7 @@ void TitleMenuComponent::DrawInspector()
 
     ImGui::Separator();
     ImGui::TextDisabled("DEFAULT FONT (FALLBACK SDF)");
-    bool anyFontChanged{ InputStdString("Default Font (.ttf)", m_config.fontPath) };
+    bool anyFontChanged{ InputFontWithBrowse("Default Font", m_config.fontPath) };
     if (ImGui::Button("Reload All Fonts"))
     {
         anyFontChanged = true;
@@ -1021,7 +1072,7 @@ void TitleMenuComponent::DrawInspector()
     {
         m_pressStartTrack.Reset(CountUtf8Codepoints(m_config.pressStartText));
     }
-    anyFontChanged |= InputStdString("Prompt Font (.ttf)", m_config.pressStartFontPath);
+    anyFontChanged |= InputFontWithBrowse("Prompt Font", m_config.pressStartFontPath);
     ImGui::DragFloat2("Prompt Pos (1920x1080)", &m_config.pressStartPos.x, 1.0f);
     ImGui::DragFloat("Prompt Size (px)", &m_config.pressStartFontSize, 0.5f, 8.0f, 256.0f, "%.1f px");
     {
@@ -1040,15 +1091,15 @@ void TitleMenuComponent::DrawInspector()
     ImGui::Separator();
     ImGui::TextDisabled("MAIN MENU (PER-ITEM FONTS)");
     InputStdString("Label: Start Game", m_config.menuLabels[0]);
-    anyFontChanged |= InputStdString("Font: Start Game (.ttf)", m_config.menuItemFontPaths[0]);
+    anyFontChanged |= InputFontWithBrowse("Font: Start Game", m_config.menuItemFontPaths[0]);
     ImGui::DragFloat("Size: Start Game (px)", &m_config.menuItemFontSizes[0], 0.5f, 8.0f, 256.0f, "%.1f px");
 
     InputStdString("Label: Options", m_config.menuLabels[1]);
-    anyFontChanged |= InputStdString("Font: Options (.ttf)", m_config.menuItemFontPaths[1]);
+    anyFontChanged |= InputFontWithBrowse("Font: Options", m_config.menuItemFontPaths[1]);
     ImGui::DragFloat("Size: Options (px)", &m_config.menuItemFontSizes[1], 0.5f, 8.0f, 256.0f, "%.1f px");
 
     InputStdString("Label: Exit", m_config.menuLabels[2]);
-    anyFontChanged |= InputStdString("Font: Exit (.ttf)", m_config.menuItemFontPaths[2]);
+    anyFontChanged |= InputFontWithBrowse("Font: Exit", m_config.menuItemFontPaths[2]);
     ImGui::DragFloat("Size: Exit (px)", &m_config.menuItemFontSizes[2], 0.5f, 8.0f, 256.0f, "%.1f px");
 
     ImGui::DragFloat2("Menu Anchor (1920x1080)", &m_config.menuAnchorPos.x, 1.0f);
@@ -1070,7 +1121,7 @@ void TitleMenuComponent::DrawInspector()
     {
         m_optionsHeaderTrack.Reset(CountUtf8Codepoints(m_config.optionsHeaderText));
     }
-    anyFontChanged |= InputStdString("Options Header Font (.ttf)", m_config.optionsHeaderFontPath);
+    anyFontChanged |= InputFontWithBrowse("Options Header Font", m_config.optionsHeaderFontPath);
     ImGui::DragFloat2("Options Header Pos", &m_config.optionsHeaderPos.x, 1.0f);
     ImGui::DragFloat("Options Header Size (px)", &m_config.optionsHeaderFontSize, 0.5f, 8.0f, 256.0f, "%.1f px");
     {
@@ -1098,8 +1149,8 @@ void TitleMenuComponent::DrawInspector()
     {
         m_optionTracks[3].Reset(CountUtf8Codepoints(m_config.optionLabels[3]));
     }
-    anyFontChanged |= InputStdString("Options Labels Font (.ttf)", m_config.optionsLabelFontPath);
-    anyFontChanged |= InputStdString("Audio Numbers Font (.ttf)", m_config.optionsValueFontPath);
+    anyFontChanged |= InputFontWithBrowse("Options Labels Font", m_config.optionsLabelFontPath);
+    anyFontChanged |= InputFontWithBrowse("Audio Numbers Font", m_config.optionsValueFontPath);
     ImGui::DragFloat2("Options Anchor (1920x1080)", &m_config.optionsAnchorPos.x, 1.0f);
     ImGui::DragFloat("Options Label Size (px)", &m_config.optionsItemFontSize, 0.5f, 8.0f, 256.0f, "%.1f px");
     ImGui::DragFloat("Audio Numbers Size (px)", &m_config.optionsValueFontSize, 0.5f, 8.0f, 256.0f, "%.1f px");

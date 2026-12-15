@@ -10,6 +10,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <commdlg.h>
 #include "System/AssetManager.h"
 #include "System/AudioManager.h"
 #include "System/Graphics.h"
@@ -39,6 +40,53 @@ namespace
             return true;
         }
         return false;
+    }
+
+    [[nodiscard]] std::string OpenFontFileDialog() noexcept
+    {
+        char filename[MAX_PATH]{ "" };
+        OPENFILENAMEA ofn{};
+        ofn.lStructSize = sizeof(ofn);
+        ofn.lpstrFilter = "Font Files (*.ttf;*.otf)\0*.ttf;*.otf\0All Files (*.*)\0*.*\0";
+        ofn.lpstrFile = filename;
+        ofn.nMaxFile = MAX_PATH;
+        ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
+
+        if (!GetOpenFileNameA(&ofn))
+        {
+            return {};
+        }
+
+        std::error_code ec{};
+        const std::filesystem::path absPath{ filename };
+        const std::filesystem::path relPath{ std::filesystem::relative(absPath, std::filesystem::current_path(ec), ec) };
+        if (!ec && !relPath.empty() && relPath.native().find(L"..") != 0)
+        {
+            return relPath.generic_string();
+        }
+        return absPath.generic_string();
+    }
+
+    bool InputFontWithBrowse(const char* label, std::string& pathValue)
+    {
+        ImGui::PushID(label);
+        ImGui::PushItemWidth(-85.0f);
+        bool changed{ InputStdString("##FontPath", pathValue) };
+        ImGui::PopItemWidth();
+        ImGui::SameLine();
+        if (ImGui::Button("Browse..."))
+        {
+            const std::string chosen{ OpenFontFileDialog() };
+            if (!chosen.empty())
+            {
+                pathValue = chosen;
+                changed = true;
+            }
+        }
+        ImGui::SameLine();
+        ImGui::TextUnformatted(label);
+        ImGui::PopID();
+        return changed;
     }
 
     [[nodiscard]] constexpr float ComputeAlignedX(
@@ -579,9 +627,9 @@ void LoadingScreenComponent::DrawInspector()
 
     ImGui::Separator();
     ImGui::TextDisabled("FONTS (EDITABLE SDF .TTF)");
-    bool anyFontChanged{ InputStdString("Default Font (.ttf)", m_config.defaultFontPath) };
-    anyFontChanged |= InputStdString("Number Font (.ttf)", m_config.numberFontPath);
-    anyFontChanged |= InputStdString("Loading Text Font (.ttf)", m_config.labelFontPath);
+    bool anyFontChanged{ InputFontWithBrowse("Default Font", m_config.defaultFontPath) };
+    anyFontChanged |= InputFontWithBrowse("Number Font", m_config.numberFontPath);
+    anyFontChanged |= InputFontWithBrowse("Loading Text Font", m_config.labelFontPath);
     if (anyFontChanged || ImGui::Button("Reload Fonts"))
     {
         ReloadFonts();
