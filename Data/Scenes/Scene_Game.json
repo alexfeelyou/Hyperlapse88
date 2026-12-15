@@ -6329,6 +6329,112 @@
                     "ScaleX": 1.0,
                     "ScaleY": 1.0,
                     "ScaleZ": 1.0
+                },
+                {
+                    "Children": [
+                        {
+                            "Children": [],
+                            "Components": [
+                                {
+                                    "CollidesWith": 4,
+                                    "IsTrigger": true,
+                                    "Layer": 64,
+                                    "LocalOffsetX": 0.0,
+                                    "LocalOffsetY": 0.0,
+                                    "LocalOffsetZ": 0.0,
+                                    "LocalRotX": 0.0,
+                                    "LocalRotY": 0.0,
+                                    "LocalRotZ": 0.0,
+                                    "ProxyExtX": 1.0,
+                                    "ProxyExtY": 1.0,
+                                    "ProxyExtZ": 1.0,
+                                    "ShapeType": 0,
+                                    "Type": "StaticMeshColliderComponent"
+                                },
+                                {
+                                    "AccentSlashColor": [
+                                        1.0,
+                                        0.41999998688697815,
+                                        0.0,
+                                        0.949999988079071
+                                    ],
+                                    "AccentThicknessPx": 3.5,
+                                    "Anchor": 5,
+                                    "BackdropColor": [
+                                        0.03999999910593033,
+                                        0.03999999910593033,
+                                        0.05000000074505806,
+                                        0.8600000143051147
+                                    ],
+                                    "ControllerSpritePath": "Data/Sprite/UI/xbox_rb.png",
+                                    "DisplayDuration": 3.5,
+                                    "EnglishBaselineOffsetY": 0.0,
+                                    "EnglishFontPath": "Data/Font/AerosoldierBasic-Regular.ttf",
+                                    "EnglishFontSizePx": 35.0,
+                                    "EnglishText": "{ICON} Sprint",
+                                    "FadeSpeed": 10.0,
+                                    "IconOffsetY": 4.0,
+                                    "IconSizePx": [
+                                        58.0,
+                                        58.0
+                                    ],
+                                    "IconTextGapPx": 5.0,
+                                    "JapaneseBaselineOffsetY": 0.0,
+                                    "JapaneseFontPath": "Data/Font/YuseiMagic-Regular.ttf",
+                                    "JapaneseFontSizePx": 36.0,
+                                    "JapaneseText": "{ICON} ダッシュ",
+                                    "KeyboardSpritePath": "Data/Sprite/UI/keyboard_shift.png",
+                                    "OffsetPx": [
+                                        -340.0,
+                                        40.0
+                                    ],
+                                    "OneShot": true,
+                                    "PaddingPx": [
+                                        15.5,
+                                        1.5
+                                    ],
+                                    "ProximityRadius": 4.0,
+                                    "ShadowColor": [
+                                        0.0,
+                                        0.0,
+                                        0.0,
+                                        0.44999998807907104
+                                    ],
+                                    "ShowBackdrop": true,
+                                    "ShowGizmo": true,
+                                    "SkewAngleDeg": -14.0,
+                                    "SortOrder": 50,
+                                    "StayWhileInside": false,
+                                    "TaperJaggednessPx": 12.0,
+                                    "TriggerMode": 0,
+                                    "Type": "TutorialPromptComponent"
+                                }
+                            ],
+                            "IsActive": true,
+                            "Name": "Tutorial_Prompt_Entrance",
+                            "PosX": -0.02637612819671631,
+                            "PosY": 1.5482079982757568,
+                            "PosZ": -11.003987312316895,
+                            "RotX": -0.0,
+                            "RotY": 0.0,
+                            "RotZ": -0.0,
+                            "ScaleX": 17.149999618530273,
+                            "ScaleY": 3.0,
+                            "ScaleZ": 6.0
+                        }
+                    ],
+                    "Components": [],
+                    "IsActive": true,
+                    "Name": "Tutorial_Prompt",
+                    "PosX": 0.0,
+                    "PosY": 0.0,
+                    "PosZ": 0.0,
+                    "RotX": 0.0,
+                    "RotY": 0.0,
+                    "RotZ": 0.0,
+                    "ScaleX": 1.0,
+                    "ScaleY": 1.0,
+                    "ScaleZ": 1.0
                 }
             ],
             "Components": [],

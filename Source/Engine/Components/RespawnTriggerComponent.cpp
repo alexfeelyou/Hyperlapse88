@@ -193,16 +193,7 @@ void RespawnTriggerComponent::DrawInspector()
     ImGui::Spacing();
     ImGui::Separator();
     ImGui::Checkbox("Show Editor Gizmo", &m_showGizmo);
-
-    if (auto* collider{ m_owner ? m_owner->GetComponent<StaticMeshColliderComponent>() : nullptr })
-    {
-        IComponent* selectedComp{ EditorManager::Instance().GetSelectedComponent() };
-        const bool isEditingBounds{ selectedComp == collider };
-        if (ImGui::Button(isEditingBounds ? "Stop Editing Trigger Box" : "Edit Trigger Box Bounds", ImVec2{ -1.0f, 28.0f }))
-        {
-            EditorManager::Instance().SetSelectedComponent(isEditingBounds ? nullptr : collider);
-        }
-    }
+    ImGui::TextDisabled("Use Transform Gizmo (W / E / R) to move, rotate, and resize volume.");
 }
 
 void RespawnTriggerComponent::Serialize(nlohmann::json& outJson) const

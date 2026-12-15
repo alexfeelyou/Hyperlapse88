@@ -883,25 +883,6 @@ void EditorManager::DrawSceneView(Scene* currentScene, Camera* activeCamera) noe
         DirectX::XMFLOAT4X4 proj{ activeCamera->GetProjection() };
         DirectX::XMFLOAT4X4 targetMatrix{ m_selectedObject->transform.GetWorldMatrix() };
 
-        auto* staticCollider{ dynamic_cast<StaticMeshColliderComponent*>(m_selectedComponent) };
-
-        if (staticCollider && m_selectedObject == staticCollider->GetOwner())
-        {
-            auto& config{ staticCollider->GetConfig() };
-            const DirectX::XMMATRIX objWorld{ DirectX::XMLoadFloat4x4(&targetMatrix) };
-
-            // Inject the proxyExtents so ImGuizmo knows the absolute size
-            const DirectX::XMMATRIX locScale{ DirectX::XMMatrixScaling(config.proxyExtents.x, config.proxyExtents.y, config.proxyExtents.z) };
-            const DirectX::XMMATRIX locRot{ DirectX::XMMatrixRotationRollPitchYaw(
-                DirectX::XMConvertToRadians(config.localRotation.x),
-                DirectX::XMConvertToRadians(config.localRotation.y),
-                DirectX::XMConvertToRadians(config.localRotation.z))
-            };
-            const DirectX::XMMATRIX locTrans{ DirectX::XMMatrixTranslation(config.localOffset.x, config.localOffset.y, config.localOffset.z) };
-
-            DirectX::XMStoreFloat4x4(&targetMatrix, locScale * locRot * locTrans * objWorld);
-        }
-
         ImGuizmo::SetOrthographic(false);
         ImGuizmo::Manipulate(&view._11, &proj._11, m_gizmoOperation, m_gizmoMode, &targetMatrix._11);
 
@@ -922,98 +903,44 @@ void EditorManager::DrawSceneView(Scene* currentScene, Camera* activeCamera) noe
 
         if (ImGuizmo::IsUsing())
         {
-            DirectX::XMMATRIX matNewWorld{ DirectX::XMLoadFloat4x4(&targetMatrix) };
-
-            if (staticCollider && m_selectedObject == staticCollider->GetOwner())
+            const DirectX::XMMATRIX matNewWorld{ DirectX::XMLoadFloat4x4(&targetMatrix) };
+            DirectX::XMMATRIX matLocal{ matNewWorld };
+            if (m_selectedObject->transform.parent)
             {
-                auto& config{ staticCollider->GetConfig() };
-
-                DirectX::XMFLOAT4X4 objFloat4x4{ m_selectedObject->transform.GetWorldMatrix() };
-                DirectX::XMMATRIX objWorld{ DirectX::XMLoadFloat4x4(&objFloat4x4) };
-
-                DirectX::XMVECTOR det;
-                DirectX::XMMATRIX matLocalNew{ DirectX::XMMatrixMultiply(matNewWorld, DirectX::XMMatrixInverse(&det, objWorld)) };
-
-                DirectX::XMVECTOR vScale, vRotQuat, vTrans;
-                if (DirectX::XMMatrixDecompose(&vScale, &vRotQuat, &vTrans, matLocalNew))
-                {
-                    DirectX::XMStoreFloat3(&config.localOffset, vTrans);
-
-                    // Assign absolute scale directly to prevent exponential blowup
-                    DirectX::XMStoreFloat3(&config.proxyExtents, vScale);
-
-                    // Clamp to prevent collapsing the physics engine
-                    config.proxyExtents.x = (std::max)(0.001f, config.proxyExtents.x);
-                    config.proxyExtents.y = (std::max)(0.001f, config.proxyExtents.y);
-                    config.proxyExtents.z = (std::max)(0.001f, config.proxyExtents.z);
-
-                    const DirectX::XMFLOAT4X4 mRot{ [&]() {
-                        DirectX::XMFLOAT4X4 temp;
-                        DirectX::XMStoreFloat4x4(&temp, DirectX::XMMatrixRotationQuaternion(vRotQuat));
-                        return temp;
-                    }() };
-
-                    float pitch{ asinf(std::clamp(-mRot._32, -1.0f, 1.0f)) };
-                    float yaw, roll;
-                    if (cosf(pitch) > 0.0001f) {
-                        yaw = atan2f(mRot._31, mRot._33);
-                        roll = atan2f(mRot._12, mRot._22);
-                    }
-                    else {
-                        yaw = atan2f(-mRot._13, mRot._11);
-                        roll = 0.0f;
-                    }
-
-                    config.localRotation = {
-                        DirectX::XMConvertToDegrees(pitch),
-                        DirectX::XMConvertToDegrees(yaw),
-                        DirectX::XMConvertToDegrees(roll)
-                    };
-
-                    staticCollider->MarkDirty();
-                }
+                const DirectX::XMFLOAT4X4 parentWorld{ m_selectedObject->transform.parent->GetWorldMatrix() };
+                const DirectX::XMMATRIX pWorld{ DirectX::XMLoadFloat4x4(&parentWorld) };
+                DirectX::XMVECTOR det{};
+                matLocal = DirectX::XMMatrixMultiply(matNewWorld, DirectX::XMMatrixInverse(&det, pWorld));
             }
-            else
+
+            DirectX::XMVECTOR vScale{}, vRotQuat{}, vTrans{};
+            if (DirectX::XMMatrixDecompose(&vScale, &vRotQuat, &vTrans, matLocal))
             {
-                // Base GameObject Transform Math (Untouched)
-                DirectX::XMMATRIX matLocal{ matNewWorld };
-                if (m_selectedObject->transform.parent)
+                DirectX::XMStoreFloat3(&m_selectedObject->transform.position, vTrans);
+                DirectX::XMStoreFloat3(&m_selectedObject->transform.scale, vScale);
+
+                DirectX::XMFLOAT4X4 mRot{};
+                DirectX::XMStoreFloat4x4(&mRot, DirectX::XMMatrixRotationQuaternion(vRotQuat));
+
+                const float pitch{ asinf(std::clamp(-mRot._32, -1.0f, 1.0f)) };
+                float yaw{ 0.0f };
+                float roll{ 0.0f };
+                if (cosf(pitch) > 0.0001f)
                 {
-                    DirectX::XMFLOAT4X4 parentWorld{ m_selectedObject->transform.parent->GetWorldMatrix() };
-                    DirectX::XMMATRIX pWorld{ DirectX::XMLoadFloat4x4(&parentWorld) };
-                    DirectX::XMVECTOR det;
-                    matLocal = DirectX::XMMatrixMultiply(matNewWorld, DirectX::XMMatrixInverse(&det, pWorld));
+                    yaw = atan2f(mRot._31, mRot._33);
+                    roll = atan2f(mRot._12, mRot._22);
+                }
+                else
+                {
+                    yaw = atan2f(-mRot._13, mRot._11);
+                    roll = 0.0f;
                 }
 
-                DirectX::XMVECTOR vScale, vRotQuat, vTrans;
-                if (DirectX::XMMatrixDecompose(&vScale, &vRotQuat, &vTrans, matLocal))
-                {
-                    DirectX::XMStoreFloat3(&m_selectedObject->transform.position, vTrans);
-                    DirectX::XMStoreFloat3(&m_selectedObject->transform.scale, vScale);
-
-                    const DirectX::XMFLOAT4X4 mRot{ [&]() {
-                        DirectX::XMFLOAT4X4 temp;
-                        DirectX::XMStoreFloat4x4(&temp, DirectX::XMMatrixRotationQuaternion(vRotQuat));
-                        return temp;
-                    }() };
-
-                    float pitch{ asinf(std::clamp(-mRot._32, -1.0f, 1.0f)) };
-                    float yaw, roll;
-                    if (cosf(pitch) > 0.0001f) {
-                        yaw = atan2f(mRot._31, mRot._33);
-                        roll = atan2f(mRot._12, mRot._22);
-                    }
-                    else {
-                        yaw = atan2f(-mRot._13, mRot._11);
-                        roll = 0.0f;
-                    }
-
-                    m_selectedObject->transform.rotation = {
-                        DirectX::XMConvertToDegrees(pitch),
-                        DirectX::XMConvertToDegrees(yaw),
-                        DirectX::XMConvertToDegrees(roll)
-                    };
-                }
+                m_selectedObject->transform.rotation = {
+                    DirectX::XMConvertToDegrees(pitch),
+                    DirectX::XMConvertToDegrees(yaw),
+                    DirectX::XMConvertToDegrees(roll)
+                };
             }
         }
         else if (s_wasGizmoUsing)

@@ -192,19 +192,33 @@ void TutorialPromptComponent::ConfigureTriggerCollider() noexcept
     auto* collider{ m_owner->GetComponent<StaticMeshColliderComponent>() };
     if (!collider)
     {
+        // Default unit-scale nodes to a 6m x 3m x 6m volume so Position (W), Rotation (E), and Size (R) edit directly on Transform
+        if (m_owner->transform.scale.x == 1.0f &&
+            m_owner->transform.scale.y == 1.0f &&
+            m_owner->transform.scale.z == 1.0f)
+        {
+            m_owner->transform.scale = { 6.0f, 3.0f, 6.0f };
+        }
+
         StaticColliderConfig cfg{};
         cfg.shapeType = ColliderShapeType::Box;
         cfg.layer = CollisionLayer::TriggerVolume;
         cfg.collidesWith = CollisionLayer::Player;
-        cfg.proxyExtents = { 6.0f, 3.0f, 6.0f };
+        cfg.proxyExtents = { 1.0f, 1.0f, 1.0f };
+        cfg.localOffset = { 0.0f, 0.0f, 0.0f };
+        cfg.localRotation = { 0.0f, 0.0f, 0.0f };
         cfg.isTrigger = true;
         m_owner->AddComponent<StaticMeshColliderComponent>(cfg);
         return;
     }
 
     auto& cfg{ collider->GetConfig() };
+    cfg.shapeType = ColliderShapeType::Box;
     cfg.layer = CollisionLayer::TriggerVolume;
     cfg.collidesWith = CollisionLayer::Player;
+    cfg.proxyExtents = { 1.0f, 1.0f, 1.0f };
+    cfg.localOffset = { 0.0f, 0.0f, 0.0f };
+    cfg.localRotation = { 0.0f, 0.0f, 0.0f };
     cfg.isTrigger = true;
     collider->MarkDirty();
 }
@@ -594,15 +608,7 @@ void TutorialPromptComponent::DrawInspector()
     }
     else if (m_triggerMode == TriggerMode::physics_volume)
     {
-        if (auto* collider{ m_owner ? m_owner->GetComponent<StaticMeshColliderComponent>() : nullptr })
-        {
-            IComponent* selectedComp{ EditorManager::Instance().GetSelectedComponent() };
-            const bool isEditingBounds{ selectedComp == collider };
-            if (ImGui::Button(isEditingBounds ? "Stop Editing Trigger Box" : "Edit Trigger Box Bounds", ImVec2{ -1.0f, 28.0f }))
-            {
-                EditorManager::Instance().SetSelectedComponent(isEditingBounds ? nullptr : collider);
-            }
-        }
+        ImGui::TextDisabled("Use Transform Gizmo (W / E / R) to move, rotate, and resize volume.");
     }
 
     ImGui::Checkbox("Stay Visible While Inside Zone", &m_stayWhileInside);
@@ -701,7 +707,7 @@ void TutorialPromptComponent::DrawInspector()
 
     ImGui::Spacing();
     ImGui::Separator();
-    ImGui::TextDisabled("REBEL AEROSOL OVERLAY & POSITION");
+    ImGui::TextDisabled("OVERLAY & POSITION");
 
     static constexpr const char* kAnchorNames[]{
         "Top Left", "Top Center", "Top Right",
